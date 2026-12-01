@@ -28,7 +28,7 @@ struct AlpacaConfig {
     bool is_live;              ///< Default: false (paper mode)
     bool mock_mode;            ///< If true, simulates network calls (for testing/offline)
     float max_position_usd;    ///< BUY limit notional cap; reserved symbol blocks further orders until reconciliation
-    float max_daily_drawdown;  ///< Max daily drawdown fraction before locking execution
+    float max_daily_drawdown;  ///< Unsupported protection threshold; non-mock submissions require 0 to opt out.
     std::string intent_journal_path; ///< Required durable reservation store for non-mock directional submission.
     bool live_authorized{false}; ///< Explicit operator consent; never inferred from environment/URL.
 
@@ -67,7 +67,10 @@ public:
 
     /// Check whether configuration permits operations. Lockout is reported separately.
     bool isEnabled() const { return is_enabled_; }
-    bool canSubmit() const { return is_enabled_ && !locked_out_ && (config_.mock_mode || bool(journal_)); }
+    bool canSubmit() const {
+        return is_enabled_ && !locked_out_ &&
+            (config_.mock_mode || (config_.max_daily_drawdown == 0.0f && bool(journal_)));
+    }
 
     /// Force lockout / disable execution (e.g., kill switch or drawdown breach).
     void triggerLockout(const std::string& reason);

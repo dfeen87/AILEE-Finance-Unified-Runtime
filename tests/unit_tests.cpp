@@ -2297,10 +2297,12 @@ TEST(TestUnifiedRuntimeOrchestrationAndEscalation) {
     AILLE::UnifiedRuntimeState state;
     AILLE::UnifiedRuntimeMetrics metrics;
     AILLE::UnifiedRuntimeConfig config;
+    AILLE::MetaGovernanceState meta_authorized{};
+    meta_authorized.execution_ready = 1;
 
     // Nominal conditions
     AILLE::UnifiedRuntimeAdvisory adv_nominal = AILLE::evaluate_unified_runtime(
-        state, metrics, nullptr, nullptr, nullptr, nullptr, nullptr, config
+        state, metrics, nullptr, nullptr, nullptr, nullptr, &meta_authorized, config
     );
     ASSERT_EQ(adv_nominal.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_NOMINAL));
     ASSERT_EQ(adv_nominal.execution_permitted, 1);
@@ -2312,7 +2314,7 @@ TEST(TestUnifiedRuntimeOrchestrationAndEscalation) {
     wnfs_degraded.trigger_stress_escalation = 1;
 
     AILLE::UnifiedRuntimeAdvisory adv_stream = AILLE::evaluate_unified_runtime(
-        state, metrics, &wnfs_degraded, nullptr, nullptr, nullptr, nullptr, config
+        state, metrics, &wnfs_degraded, nullptr, nullptr, nullptr, &meta_authorized, config
     );
     ASSERT_EQ(adv_stream.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_STRESS_OVERRIDE));
     ASSERT_EQ(adv_stream.hft_freeze_active, 1);
@@ -2330,23 +2332,26 @@ TEST(TestUnifiedRuntimeOrchestrationAndEscalation) {
 
     // Spire integration test
     AILLE::UnifiedRuntimeAdvisory spire_adv = aillee_spire::get_unified_runtime_advisory();
-    ASSERT_EQ(spire_adv.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_NOMINAL));
+    ASSERT_EQ(spire_adv.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_META_LOCKED));
+    ASSERT_EQ(spire_adv.execution_permitted, 0);
 }
 
 TEST(TestUnifiedRuntimeSequenceViolationHardening) {
     AILLE::UnifiedRuntimeState state;
     AILLE::UnifiedRuntimeMetrics metrics;
     AILLE::UnifiedRuntimeConfig config;
+    AILLE::MetaGovernanceState meta_authorized{};
+    meta_authorized.execution_ready = 1;
 
     // Run cycle 1 and cycle 2 normally
     state.cycle_sequence_id = 0;
-    (void)AILLE::evaluate_unified_runtime(state, metrics, nullptr, nullptr, nullptr, nullptr, nullptr, config);
-    (void)AILLE::evaluate_unified_runtime(state, metrics, nullptr, nullptr, nullptr, nullptr, nullptr, config);
+    (void)AILLE::evaluate_unified_runtime(state, metrics, nullptr, nullptr, nullptr, nullptr, &meta_authorized, config);
+    (void)AILLE::evaluate_unified_runtime(state, metrics, nullptr, nullptr, nullptr, nullptr, &meta_authorized, config);
 
     // Force sequence violation: set cycle_sequence_id backwards to 0 (replayed)
     state.cycle_sequence_id = 0;
     AILLE::UnifiedRuntimeAdvisory adv = AILLE::evaluate_unified_runtime(
-        state, metrics, nullptr, nullptr, nullptr, nullptr, nullptr, config
+        state, metrics, nullptr, nullptr, nullptr, nullptr, &meta_authorized, config
     );
 
     ASSERT_EQ(adv.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_META_LOCKED));

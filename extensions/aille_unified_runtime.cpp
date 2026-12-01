@@ -34,6 +34,10 @@ namespace AILLE {
     const SyncTick* sync_tick
 ) noexcept {
     UnifiedRuntimeAdvisory advisory;
+    state.execution_ready = 0;
+    if (state.system_status == UNIFIED_STATUS_META_LOCKED && state.fault_escalated == 0) {
+        state.system_status = UNIFIED_STATUS_NOMINAL;
+    }
 
     // Supplied malformed evidence is a fault, never a healthy default. Check
     // before arithmetic and before a bad upper bound can reach std::clamp.
@@ -165,18 +169,18 @@ namespace AILLE {
         advisory.recommended_execution_scale = 0.0f;
         advisory.system_confidence = 0.0f;
         advisory.hft_freeze_active = 1;
-    } else if (meta_state) {
-        if (!meta_state->execution_ready && config.enforce_strict_lock) {
+    } else if (meta_state && meta_state->execution_ready == 1) {
+        state.execution_ready = 1;
+        metrics.meta_lock_active = 0;
+    } else {
+        state.execution_ready = 0;
+        if (config.enforce_strict_lock) {
             state.system_status = UNIFIED_STATUS_META_LOCKED;
-            state.execution_ready = 0;
             metrics.meta_lock_active = 1;
             advisory.execution_permitted = 0;
             advisory.recommended_execution_scale = 0.0f;
             advisory.system_confidence = 0.0f;
             advisory.hft_freeze_active = 1;
-        } else {
-            state.execution_ready = meta_state->execution_ready;
-            metrics.meta_lock_active = 0;
         }
     }
 
@@ -189,7 +193,9 @@ namespace AILLE {
     }
 
     advisory.system_status = state.system_status;
-    advisory.execution_permitted = (state.execution_ready && state.system_status != UNIFIED_STATUS_META_LOCKED && advisory.recommended_execution_scale > 0.0f) ? 1 : 0;
+    advisory.execution_permitted = (meta_state && meta_state->execution_ready == 1 &&
+        state.execution_ready && state.system_status != UNIFIED_STATUS_META_LOCKED &&
+        advisory.recommended_execution_scale > 0.0f) ? 1 : 0;
     advisory.resilience_factor = (state.system_status == UNIFIED_STATUS_NOMINAL) ? 1.0f : 0.5f;
 
     metrics.total_cycles_processed++;
@@ -200,10 +206,13 @@ namespace AILLE {
 }
 
 bool AILLEEngine::unifiedExecutionPermitted() const noexcept {
-    return !unified_advisory_ || unified_advisory_->execution_permitted == 1;
+    return unified_state_ && unified_advisory_ &&
+        unified_state_->execution_ready == 1 && unified_advisory_->execution_permitted == 1;
 }
 
 void AILLEEngine::evaluate_unified_runtime() {
+    const MetaGovernanceState* current_meta_state = meta_state_;
+    meta_state_ = nullptr;
     if (!unified_state_ || !unified_advisory_) return;
     UnifiedRuntimeConfig default_cfg;
     const UnifiedRuntimeConfig& cfg = unified_config_ ? *unified_config_ : default_cfg;
@@ -219,7 +228,7 @@ void AILLEEngine::evaluate_unified_runtime() {
         anomaly_advisory_,
         stabilizer_advisory_,
         stress_state_,
-        meta_state_,
+        current_meta_state,
         cfg,
         safety_state_,
         sync_tick_

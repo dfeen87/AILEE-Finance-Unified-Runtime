@@ -424,7 +424,7 @@ These bundled integration and execution components remain subject to the [projec
 - **Controlled Bullish Bias (Enabled / ON by Default)**: Integrates a safety-gated directional acceleration layer across C++ and Python execution kernels. Applies pre-physics signal input multipliers (`1.05x` price/volume inputs), post-$\Delta v$ execution weight scaling (`1.10x`), and dynamic SELL ceiling adjustments (`0.80x`), all strictly gated by safety rules (`trust_score >= 0.70`, `manipulation_score <= 0.30`, and drawdown state checks). Controlled Bullish Bias is **ON by default**, with an optional CLI flag (`--disable-bullish` or `--disable-bullish-bias`) or YAML configuration setting (`enabled: false`) to turn it OFF.
 - **Multi-Layer Risk & Lockout Controls**:
   - **Opt-In Flag**: Auto-execution is disabled by default (`--enable-auto-execute` required). High-frequency mode requires explicit opt-in (`--enable-hft`).
-  - **Daily Drawdown Lockout**: Monitored peak equity; breaches of `--max-drawdown-pct` automatically trigger position flattening and lockout.
+  - **Drawdown limitation**: `--max-drawdown-pct` observes only an in-process peak-equity value; it is not a durable daily baseline or restart-safe lockout. Non-mock auto-execution is disabled until those semantics and authoritative equity state are implemented and verified.
   - **Signal Hysteresis / Debouncing**: Requires signals (`CONTRARIAN_BUY`, `GROWTH_BUY`, `RISK_REDUCE`) to persist for $N$ consecutive bars (default `--hysteresis=2`) before placing orders.
   - **Structured JSON Audit Logging**: Writes append-only, schema-stable execution records (`volume_trader_audit.log`) containing timestamp, price, signal breakdown, risk score, HFT impulse $\Delta v$, order details, and broker response IDs.
 

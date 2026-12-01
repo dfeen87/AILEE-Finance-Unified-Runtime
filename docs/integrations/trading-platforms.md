@@ -57,8 +57,12 @@ completed one-minute regular-session bars can supply a rolling volume baseline,
 bar return and session typical-price VWAP. A session VWAP requires the opening
 bar and a complete observed session range.
 
-Preserve the execution operator's configured confirmation, drawdown lockout
-and safety-state behavior. Its default hysteresis is two calls; the host must
+Preserve the execution operator's configured confirmation and safety-state
+behavior. The bundled Alpaca adapter does not provide a reliable daily drawdown
+guard; non-mock submissions with a positive `max_daily_drawdown` threshold are
+blocked, and the standalone runner rejects non-mock auto-execution until a
+durable daily equity baseline and restart-safe lockout are available. Its
+default hysteresis is two calls; the host must
 ensure those calls represent distinct completed bars. Risk limits must also
 respect shared virtual cash and the actual virtual holdings.
 

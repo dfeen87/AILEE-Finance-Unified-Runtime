@@ -10,7 +10,8 @@
  * paper-trading simulator, or downstream risk layer.
  *
  * Decision Routing pattern (implementors must follow):
- *   DECISION_VALID          → submitOrder() at full confidence
+ *   DECISION_VALID with execution_authorized=true → eligible for submitOrder()
+ *   DECISION_VALID without authorization          → advisory only; do not trade
  *   FALLBACK_ACTIVATED      → do not trade; fallback is not authorization
  *   REJECTED_LOW_CONFIDENCE → cancelOrder() / do not trade
  *   REJECTED_NO_CONSENSUS   → cancelOrder() / do not trade
@@ -77,7 +78,8 @@ public:
     /// Submit an order derived from an AILLE Decision.
     ///
     /// Implementors should apply the Decision Routing pattern:
-    ///   - DECISION_VALID:        submit at full size
+    ///   - DECISION_VALID and execution_authorized: submit at full size
+    ///   - Missing authorization: do not trade; advisory validity is not permission
     ///   - FALLBACK_ACTIVATED:    do not trade; require a new valid decision
     ///   - REJECTED_*:            do not call submitOrder; call cancelOrder
     ///
@@ -106,7 +108,8 @@ public:
                                       float base_qty) {
         // A fallback/unknown result is not execution authorization. Zero
         // direction is a no-op, never an implicit instruction to liquidate.
-        if (decision.status != DECISION_VALID || !std::isfinite(decision.final_value) ||
+        if (decision.status != DECISION_VALID || decision.execution_authorized != 1 ||
+            !std::isfinite(decision.final_value) ||
             decision.final_value == 0.0f || std::abs(decision.final_value) > 1.0f ||
             !std::isfinite(decision.confidence) || decision.confidence <= 0.0f || decision.confidence > 1.0f ||
             !std::isfinite(base_qty) || base_qty <= 0.0f) return {};

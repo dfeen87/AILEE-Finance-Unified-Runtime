@@ -2,6 +2,7 @@
 #include "aille.hpp"
 #include "include/ailee_finance_governor.hpp"
 #include "extensions/aille_unified_runtime.hpp"
+#include "extensions/aille_meta_governance.hpp"
 #include "extensions/aille_anomaly.hpp"
 #include "extensions/aille_stabilizer.hpp"
 #include "extensions/aille_sync_adapter.hpp"
@@ -16,6 +17,8 @@
 #include <string>
 #include <filesystem>
 #include <fstream>
+#include <cstring>
+#include <new>
 
 namespace {
 void require(bool condition, const char* message) {
@@ -150,6 +153,60 @@ void unified_evidence() {
                 state.systemic_stability_index == 0 && metrics.meta_lock_active,
                 "invalid evidence not reflected in finite state/metrics");
     }
+
+    AILLE::UnifiedRuntimeState state;
+    AILLE::UnifiedRuntimeMetrics metrics;
+    auto missing = AILLE::evaluate_unified_runtime(
+        state, metrics, nullptr, nullptr, nullptr, nullptr, nullptr
+    );
+    require(!missing.execution_permitted && state.execution_ready == 0,
+            "missing meta-governance authorization defaulted permissive");
+    alignas(AILLE::MetaGovernanceState)
+        unsigned char meta_storage[sizeof(AILLE::MetaGovernanceState)];
+    std::memset(meta_storage, 0xFF, sizeof(meta_storage));
+    auto* default_meta = ::new (static_cast<void*>(meta_storage)) AILLE::MetaGovernanceState;
+    require(default_meta->execution_ready == 0,
+            "default meta-governance authorization was not initialized to deny");
+    state = {};
+    metrics = {};
+    auto defaulted = AILLE::evaluate_unified_runtime(
+        state, metrics, nullptr, nullptr, nullptr, nullptr, default_meta
+    );
+    require(!defaulted.execution_permitted,
+            "default-constructed meta-governance state authorized execution");
+    default_meta->~MetaGovernanceState();
+
+    AILLE::MetaGovernanceState malformed_meta{};
+    malformed_meta.execution_ready = 2;
+    state = {};
+    metrics = {};
+    auto malformed = AILLE::evaluate_unified_runtime(
+        state, metrics, nullptr, nullptr, nullptr, nullptr, &malformed_meta
+    );
+    require(!malformed.execution_permitted && state.system_status == AILLE::UNIFIED_STATUS_META_LOCKED,
+            "unknown meta-governance authorization value was accepted");
+
+    AILLE::MetaGovernanceState meta{};
+    meta.execution_ready = 1;
+    for (float severity : {0.5f, 0.9f, 1.0f, 80.0f, 80.1f}) {
+        state = {};
+        metrics = {};
+        AILLE::AnomalyAdvisory anomaly;
+        anomaly.advisory_active = 1;
+        anomaly.anomaly_severity = severity;
+        auto result = AILLE::evaluate_unified_runtime(
+            state, metrics, nullptr, &anomaly, nullptr, nullptr, &meta
+        );
+        if (severity <= 80.0f) {
+            require(std::abs(result.system_confidence - (1.0f - severity / 100.0f)) < 1e-6f,
+                    "anomaly percentage normalization differs from contract");
+            require(result.execution_permitted, "sub-threshold anomaly unexpectedly denied authorization");
+        } else {
+            require(!result.execution_permitted &&
+                    result.system_status == AILLE::UNIFIED_STATUS_STRESS_OVERRIDE,
+                    "anomaly escalation threshold differs from contract");
+        }
+    }
 }
 
 void bound_governance() {
@@ -165,8 +222,9 @@ void bound_governance() {
     engine.set_unified_runtime_config(&cfg);
     AILLE::ModelSignal signals[] = {{0.1f, 0.9f, 0}, {0.1f, 0.9f, 1}};
     auto decision = engine.makeDecision(signals, 2);
-    require(!advisory.execution_permitted && decision.fallback_used && decision.final_value == 0,
-            "decision engine bypassed bound unified denial");
+    require(!advisory.execution_permitted && decision.status == AILLE::DECISION_VALID &&
+            !decision.execution_authorized && decision.final_value != 0,
+            "advisory evaluation was conflated with execution authorization");
     // A denial cannot seed the positive fallback history.
     engine.set_unified_runtime_advisory(nullptr);
     signals[0].value = nan;
@@ -180,6 +238,29 @@ void bound_governance() {
         decision = engine.makeDecision(signals, 2);
         require(decision.fallback_used && decision.final_value == 0, "malformed stabilizer bypassed hard envelope");
     }
+
+    engine.set_stabilizer_advisory(nullptr);
+    AILLE::UnifiedRuntimeState authorized_state;
+    AILLE::UnifiedRuntimeMetrics authorized_metrics;
+    AILLE::UnifiedRuntimeAdvisory authorized_advisory;
+    AILLE::UnifiedRuntimeConfig authorized_config;
+    AILLE::MetaGovernanceState meta{};
+    meta.execution_ready = 1;
+    engine.set_unified_runtime_state(&authorized_state);
+    engine.set_unified_runtime_metrics(&authorized_metrics);
+    engine.set_unified_runtime_advisory(&authorized_advisory);
+    engine.set_unified_runtime_config(&authorized_config);
+    engine.set_meta_governance_state(&meta);
+    decision = engine.makeDecision(signals, 2);
+    require(decision.status == AILLE::DECISION_VALID && decision.execution_authorized,
+            "fresh explicit governance authorization not propagated");
+    decision = engine.makeDecision(signals, 2);
+    require(decision.status == AILLE::DECISION_VALID && !decision.execution_authorized,
+            "consumed authorization was reused by a later decision");
+    engine.set_meta_governance_state(&meta);
+    decision = engine.makeDecision(signals, 2);
+    require(decision.status == AILLE::DECISION_VALID && decision.execution_authorized,
+            "fresh authorization did not recover from an unlatched missing-governance lock");
 }
 
 void native_governance() {
@@ -214,18 +295,20 @@ void native_governance() {
 void unified_replay() {
     AILLE::UnifiedRuntimeState state;
     AILLE::UnifiedRuntimeMetrics metrics;
+    AILLE::MetaGovernanceState meta{};
+    meta.execution_ready=1;
     AILLE::SyncTick tick;
     tick.tick_index=10; tick.timestamp_ns=10;
-    auto result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,nullptr,{},nullptr,&tick);
+    auto result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,&meta,{},nullptr,&tick);
     require(result.execution_permitted, "fresh synchronized evidence rejected");
-    result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,nullptr,{},nullptr,&tick);
+    result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,&meta,{},nullptr,&tick);
     require(!result.execution_permitted && result.hft_freeze_active, "native synchronized replay authorized");
     // Native fault state is latched. Explicit state/metrics reset is required.
     tick.tick_index=11; tick.timestamp_ns=11;
-    result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,nullptr,{},nullptr,&tick);
+    result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,&meta,{},nullptr,&tick);
     require(!result.execution_permitted, "native lock reset implicitly");
     state={}; metrics={};
-    result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,nullptr,{},nullptr,&tick);
+    result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,&meta,{},nullptr,&tick);
     require(result.execution_permitted, "explicit native reset failed");
 }
 

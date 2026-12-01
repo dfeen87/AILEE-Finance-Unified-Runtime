@@ -20,6 +20,18 @@ static void healthy(int port) {
     require(response && response->status == 200, "started server must serve health requests");
 }
 
+static void advisory_only_without_governance(int port) {
+    httplib::Client client("127.0.0.1", port);
+    client.set_connection_timeout(2);
+    client.set_read_timeout(2);
+    auto response = client.Post("/api/decision",
+        R"([{"value":0.1,"confidence":0.9,"model_id":0},{"value":0.1,"confidence":0.9,"model_id":1},{"value":0.1,"confidence":0.9,"model_id":2}])",
+        "application/json");
+    require(response && response->status == 200, "decision endpoint must return the advisory");
+    require(response->body.find("\"execution_authorized\": false") != std::string::npos,
+            "REST advisory without governance must not claim execution authorization");
+}
+
 static int free_port() {
     httplib::Server probe;
     const int port = probe.bind_to_any_port("127.0.0.1");
@@ -39,6 +51,7 @@ static void run_case(const std::string& mode, int port) {
             server.startAsync();
             require(server.isRunning(), "startAsync must complete startup before returning");
             healthy(port);
+            if (mode == "readiness" && iteration == 0) advisory_only_without_governance(port);
             if (mode == "restart") server.startAsync();
             server.stop();
             server.stop();

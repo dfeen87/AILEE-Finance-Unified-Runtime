@@ -240,7 +240,8 @@ struct Decision {
     float confidence;
     int models_agreed;
     bool fallback_used;
-    std::uint8_t _pad1[3];
+    std::uint8_t execution_authorized; // 1 only when governance explicitly authorizes this decision.
+    std::uint8_t _pad1[2];
     uint64_t timestamp_ns;
 
     int contributing_models[AILLE_MAX_MODELS];
@@ -248,7 +249,7 @@ struct Decision {
     char reasoning[128];
     
     Decision() : final_value(0.0f), status(ERROR_NO_MODELS), confidence(0.0f),
-                 models_agreed(0), fallback_used(false), timestamp_ns(0),
+                 models_agreed(0), fallback_used(false), execution_authorized(false), timestamp_ns(0),
                  num_contributing_models(0) {
         std::memset(_pad1, 0, sizeof(_pad1));
         std::memset(reasoning, 0, sizeof(reasoning));
@@ -826,7 +827,10 @@ public:
     void set_unified_runtime_metrics(UnifiedRuntimeMetrics* metrics) { unified_metrics_ = metrics; }
     void set_unified_runtime_advisory(UnifiedRuntimeAdvisory* advisory) { unified_advisory_ = advisory; }
     void set_unified_runtime_config(const UnifiedRuntimeConfig* cfg) { unified_config_ = cfg; }
-    void set_meta_governance_state(const MetaGovernanceState* state) { meta_state_ = state; }
+    // The raw binding is consumed once; callers must serialize rebinding with decisions.
+    void set_meta_governance_state(const MetaGovernanceState* state) {
+        meta_state_ = state;
+    }
     void evaluate_unified_runtime();
 
     void set_macro_state(const MacroSignalState* s) noexcept { macro_state_ = s; }
@@ -878,13 +882,6 @@ public:
             decision.fallback_used = true;
             decision.num_contributing_models = 0;
             decision.setReasoning(safety_state_->hardware_fault ? "Hardware fault detected - fallback to zero" : "Kill switch engaged - fallback to zero");
-            return decision;
-        }
-
-        if (!unifiedExecutionPermitted()) {
-            decision.status = FALLBACK_ACTIVATED;
-            decision.fallback_used = true;
-            decision.setReasoning("Unified runtime denied execution - fallback to zero");
             return decision;
         }
 
@@ -1041,8 +1038,11 @@ public:
         char reasoning_buf[128];
         snprintf(reasoning_buf, sizeof(reasoning_buf), "Consensus: %d models", models_agreed);
         decision.setReasoning(reasoning_buf);
+        decision.execution_authorized = unifiedExecutionPermitted();
         
-        updateFallbackBuffer(decision.final_value, decision.confidence);
+        if (decision.execution_authorized || (!unified_state_ && !unified_advisory_)) {
+            updateFallbackBuffer(decision.final_value, decision.confidence);
+        }
         return decision;
     }
     

@@ -2,7 +2,12 @@
 # Licensed under the MIT License.
 """Unit tests for Python Finance Kernel Unified Runtime Operator (Layer 19)."""
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
+
 from core.finance_kernel.unified_runtime import (
     UnifiedRuntimeOperator,
     UNIFIED_STATUS_NOMINAL,
@@ -122,3 +127,72 @@ def test_unified_runtime_prior_layer_bypass_prevention():
     assert res["recommended_execution_scale"] == 0.0
     assert res["hft_freeze_active"] is True
     assert res["system_status"] == UNIFIED_STATUS_META_LOCKED
+
+
+def test_missing_governance_authorization_defaults_to_locked_and_does_not_latch():
+    op = UnifiedRuntimeOperator()
+    authorized = op.execute({"meta_execution_ready": True})
+    assert authorized["execution_permitted"] is True
+
+    absent = op.execute({})
+    assert absent["execution_permitted"] is False
+    assert absent["execution_ready"] == 0
+    assert absent["system_status"] == UNIFIED_STATUS_META_LOCKED
+
+
+@pytest.mark.parametrize("severity", [0.5, 0.9, 1.0, 80.0, 80.1])
+def test_anomaly_severity_uses_percentage_units(severity):
+    result = UnifiedRuntimeOperator().execute({
+        "anomaly_active": True,
+        "anomaly_severity": severity,
+        "meta_execution_ready": True,
+    })
+
+    if severity <= 80.0:
+        assert result["system_confidence"] == pytest.approx(1.0 - min(0.8, severity / 100.0))
+        assert result["execution_permitted"] is True
+    else:
+        assert result["system_status"] == UNIFIED_STATUS_STRESS_OVERRIDE
+        assert result["execution_permitted"] is False
+
+
+def test_governance_boundaries_hold_under_optimized_python():
+    script = r'''
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from ailee_finance.domains.finance.ailee_finance_domain import AileeFinanceDomain
+from ailee_finance.domains.finance.sell_governance import consensus_validation
+from core.finance_kernel.kernel_context import FinanceKernelContext
+from core.finance_kernel.unified_runtime import UnifiedRuntimeOperator
+
+if UnifiedRuntimeOperator().execute({})["execution_permitted"] is not False:
+    raise SystemExit("missing authorization was permissive")
+context = FinanceKernelContext("ledger", "session", metadata={"nested": {"values": [1]}})
+context.metadata["nested"]["values"].append(2)
+if context.metadata["nested"]["values"] != [1]:
+    raise SystemExit("metadata copy exposed mutable context state")
+if consensus_validation([{"price": 100.0, "confidence": 1.1}]) != 0.0:
+    raise SystemExit("out-of-range confidence was accepted")
+with TemporaryDirectory() as directory:
+    log_path = Path(directory) / "not-a-file"
+    log_path.mkdir()
+    decision = AileeFinanceDomain(log_path=str(log_path)).evaluate_sell({
+        "position_size": 1000.0,
+        "trust_score": 0.9,
+        "market": {"liquidity": 1.0},
+        "feeds": [{"price": 100.0, "confidence": 0.95},
+                  {"price": 100.0, "confidence": 0.95}],
+    })
+    if decision.audit_status != "failed" or decision.execution_authorized:
+        raise SystemExit("audit failure was hidden or authorized execution")
+'''
+    result = subprocess.run(
+        [sys.executable, "-O", "-c", script],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise AssertionError(f"optimized governance check failed: {result.stderr}")

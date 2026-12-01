@@ -52,6 +52,7 @@ public:
         json << "  \"confidence\": " << decision.confidence << ",\n";
         json << "  \"models_agreed\": " << decision.models_agreed << ",\n";
         json << "  \"fallback_used\": " << (decision.fallback_used ? "true" : "false") << ",\n";
+        json << "  \"execution_authorized\": " << (decision.execution_authorized == 1 ? "true" : "false") << ",\n";
         json << "  \"timestamp_ns\": " << decision.timestamp_ns << ",\n";
         json << "  \"reasoning\": \"" << escapeJSON(decision.reasoning) << "\",\n";
 

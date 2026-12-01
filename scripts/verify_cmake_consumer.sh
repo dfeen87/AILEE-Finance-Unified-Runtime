@@ -27,6 +27,7 @@ int main() {
     AILLE::ModelSignal signals[] = {{0.1f, 0.9f, 0}, {0.1f, 0.9f, 1}};
     const auto decision = engine.makeDecision(signals, 2);
     if (decision.status != AILLE::DECISION_VALID || !std::isfinite(decision.final_value)) return 1;
+    if (decision.execution_authorized) return 7;
     if (!std::isfinite(volume_advisory.recommended_weight)) return 3;
     AILLE::AuditLogger audit;
     audit.logDecision(decision, "CONSUMER", "test");

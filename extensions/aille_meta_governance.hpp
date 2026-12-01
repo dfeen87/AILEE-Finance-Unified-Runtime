@@ -36,11 +36,11 @@ enum MetaGovernanceReason : uint32_t {
 // ============================================================================
 
 struct alignas(64) MetaGovernanceState {
-    double final_portfolio_risk;  // 8 bytes
-    double final_residual_sum;    // 8 bytes
-    uint8_t final_stress_level;   // 1 byte
-    uint8_t execution_ready;      // 1 byte (1 for true, 0 for false)
-    uint8_t reserved[46];         // 46 bytes padding -> 64 bytes total
+    double final_portfolio_risk{};  // 8 bytes
+    double final_residual_sum{};    // 8 bytes
+    uint8_t final_stress_level{};   // 1 byte
+    uint8_t execution_ready{};      // 1 byte (1 for true, 0 for false)
+    uint8_t reserved[46]{};         // 46 bytes padding -> 64 bytes total
 };
 static_assert(sizeof(MetaGovernanceState) == 64, "MetaGovernanceState must be exactly 64 bytes");
 
