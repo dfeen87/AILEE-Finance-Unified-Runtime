@@ -772,31 +772,25 @@ signals.push_back(ModelSignal(sentiment_pred, 0.68f, 2));
 
 ```cpp
 // AILLE validates across all layers
-Decision decision = engine.makeDecision(signals);
+Decision decision = engine.makeDecision(signals.data(), signals.size());
 
 // Log for compliance
 logger.logDecision(decision, "AAPL", "momentum_v2", "trader_001");
 
 // Application hooks below are illustrative, not broker submission methods.
-switch (decision.status) {
-    case DECISION_VALID:
+if (decision.status == DECISION_VALID && decision.execution_authorized == 1 &&
+    !decision.fallback_used) {
         // Apply downstream sizing, account, consent and durable-intent checks.
         // final_value is a normalized direction, not a dollar amount.
         queue_for_execution_review(decision);
-        break;
-        
-    case FALLBACK_ACTIVATED:
+} else if (decision.status == FALLBACK_ACTIVATED) {
         // Fallback is advisory evidence, not execution authorization.
         skip_trade();
         log_warning("Fallback activated: " + decision.reasoning);
-        break;
-        
-    case REJECTED_LOW_CONFIDENCE:
-    case REJECTED_NO_CONSENSUS:
-        // Too risky - skip this trade
+} else {
+        // A valid status without explicit authorization is advisory only.
         skip_trade();
-        log_info("Trade rejected: " + decision.reasoning);
-        break;
+        log_info("Decision not authorized: " + decision.reasoning);
 }
 ```
 

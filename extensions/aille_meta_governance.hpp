@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include "../aille.hpp"
 #include "aille_arbitration.hpp" // For AssetId
 #include "aille_governor_reconciliation.hpp" // For ReconciledResult
 #include "aille_portfolio_constraints.hpp" // For PortfolioConstraintResult
@@ -34,15 +35,6 @@ enum MetaGovernanceReason : uint32_t {
 // ============================================================================
 // CORE STRUCTS (64-byte Cache-Aligned)
 // ============================================================================
-
-struct alignas(64) MetaGovernanceState {
-    double final_portfolio_risk{};  // 8 bytes
-    double final_residual_sum{};    // 8 bytes
-    uint8_t final_stress_level{};   // 1 byte
-    uint8_t execution_ready{};      // 1 byte (1 for true, 0 for false)
-    uint8_t reserved[46]{};         // 46 bytes padding -> 64 bytes total
-};
-static_assert(sizeof(MetaGovernanceState) == 64, "MetaGovernanceState must be exactly 64 bytes");
 
 struct alignas(64) MetaGovernanceTraceStep {
     uint32_t reason_code;         // 4 bytes
@@ -78,7 +70,8 @@ MetaGovernanceState apply_meta_governance_lock(
     const StressPortfolioState& stress_state,
     const StressTraceSteps& stress_trace,
     const TemporalPortfolioState& temporal_state,
-    MetaGovernanceTraceSteps& trace
+    MetaGovernanceTraceSteps& trace,
+    std::uint64_t authorization_cycle_id = 0
 );
 
 } // namespace AILLE

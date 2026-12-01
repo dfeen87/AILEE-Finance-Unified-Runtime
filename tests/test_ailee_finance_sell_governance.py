@@ -166,7 +166,10 @@ def test_consensus_does_not_promote_non_finite_confidence(confidence):
                                  {"price": 100.0, "confidence": confidence}]) == 0.0
 
 
-@pytest.mark.parametrize("confidence", [-1e-12, 1.0 + 1e-12, "0.9", None, True])
+@pytest.mark.parametrize("confidence", [
+    -1e-12, 1.0 + 1e-12, -sys.float_info.max, sys.float_info.max,
+    "0.9", None, True,
+])
 def test_consensus_rejects_out_of_range_or_malformed_confidence(confidence):
     assert consensus_validation([{"price": 100.0, "confidence": confidence}]) == 0.0
 

@@ -55,6 +55,7 @@ public:
             d.status = FALLBACK_ACTIVATED;
             d.final_value = 0.0f;
             d.confidence = 0.0f;
+            d.execution_authorized = 0;
             d.fallback_used = true;
             d.setReasoning("Veto: Execution capability detected in kill switch path");
             return d;
@@ -70,6 +71,7 @@ public:
             d.status = FALLBACK_ACTIVATED;
             d.final_value = 0.0f; // Force safe fallback / zero-position advisory
             d.confidence = 0.0f;
+            d.execution_authorized = 0;
             d.fallback_used = true;
 
             if (hardware_fault_detected_) {
@@ -81,6 +83,9 @@ public:
             }
         }
 
+        if (d.status != DECISION_VALID || d.fallback_used) {
+            d.execution_authorized = 0;
+        }
         return d;
     }
 };

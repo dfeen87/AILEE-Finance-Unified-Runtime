@@ -89,7 +89,7 @@ def test_non_mock_daemon_disables_before_equity_or_order_requests(integrity_driv
         assert invoke(integrity_driver,url,tmp_path/"orders",mode)=="drawdown-unavailable"
         assert requests==[]
 
-@pytest.mark.parametrize("mode",["route-fallback","route-zero","route-nan","route-negative","route-unknown"])
+@pytest.mark.parametrize("mode",["route-fallback","route-valid-fallback","route-zero","route-nan","route-negative","route-unknown"])
 def test_generic_routing_never_converts_invalid_decision_into_order(integrity_driver,tmp_path,mode):
     with broker() as (url,requests):
         assert invoke(integrity_driver,url,tmp_path/"orders",mode)==""

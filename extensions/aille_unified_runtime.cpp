@@ -50,8 +50,7 @@ namespace AILLE {
         (anomaly_adv && (!bounded(anomaly_adv->anomaly_severity, 100.0f) || anomaly_adv->advisory_active > 1)) ||
         (MSGAM_adv && (!bounded(MSGAM_adv->dynamic_clamp_limit, 1.0f) ||
                        !bounded(MSGAM_adv->stabilization_factor, 1.0f))) ||
-        (stress_state && stress_state->stress_level > static_cast<std::uint8_t>(StressMode::CRISIS)) ||
-        (meta_state && meta_state->execution_ready > 1);
+        (stress_state && stress_state->stress_level > static_cast<std::uint8_t>(StressMode::CRISIS));
 
     // 0. Strict Monotonic Sequence & Order Validation
     const auto max_sequence = std::numeric_limits<std::uint64_t>::max();
@@ -59,20 +58,28 @@ namespace AILLE {
     if (metrics.total_cycles_processed > 0 && state.cycle_sequence_id < metrics.total_cycles_processed) {
         sequence_violation = true;
     }
-    if (metrics.total_cycles_processed > 0 && sync_tick &&
+    if (sync_tick &&
         ((sync_tick->tick_index > 0 && sync_tick->tick_index <= state.cycle_sequence_id) ||
-         (sync_tick->timestamp_ns > 0 && sync_tick->timestamp_ns <= state.timestamp_ns))) {
+         (sync_tick->timestamp_ns > 0 && state.timestamp_ns > 0 &&
+          sync_tick->timestamp_ns <= state.timestamp_ns))) {
         sequence_violation = true;
     }
     std::uint64_t next_sequence = sequence_violation ? state.cycle_sequence_id :
         std::max(state.cycle_sequence_id + 1, metrics.total_cycles_processed + 1);
-    state.cycle_sequence_id = (sync_tick && sync_tick->tick_index > 0) ? sync_tick->tick_index : next_sequence;
+    const std::uint64_t expected_cycle_id =
+        (sync_tick && sync_tick->tick_index > 0) ? sync_tick->tick_index : next_sequence;
+    const bool invalid_meta_authorization = meta_state && meta_state->execution_ready > 1;
+    const bool meta_authorized_for_cycle = meta_state && meta_state->execution_ready == 1 &&
+        meta_state->authorization_cycle_id != 0 &&
+        meta_state->authorization_cycle_id == expected_cycle_id;
+    state.cycle_sequence_id = expected_cycle_id;
     state.timestamp_ns = (sync_tick && sync_tick->timestamp_ns > 0) ? sync_tick->timestamp_ns : std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::high_resolution_clock::now().time_since_epoch()
     ).count();
 
     // 1. Hardware / Safety State Check
-    if ((safety && (safety->kill_switch || safety->hardware_fault)) || sequence_violation || invalid_evidence) {
+    if ((safety && (safety->kill_switch || safety->hardware_fault)) || sequence_violation ||
+        invalid_evidence || invalid_meta_authorization) {
         state.system_status = UNIFIED_STATUS_META_LOCKED;
         state.resiliency_mode = UNIFIED_RESILIENCY_FAIL_CLOSED;
         state.execution_ready = 0;
@@ -169,7 +176,7 @@ namespace AILLE {
         advisory.recommended_execution_scale = 0.0f;
         advisory.system_confidence = 0.0f;
         advisory.hft_freeze_active = 1;
-    } else if (meta_state && meta_state->execution_ready == 1) {
+    } else if (meta_authorized_for_cycle) {
         state.execution_ready = 1;
         metrics.meta_lock_active = 0;
     } else {
@@ -193,7 +200,7 @@ namespace AILLE {
     }
 
     advisory.system_status = state.system_status;
-    advisory.execution_permitted = (meta_state && meta_state->execution_ready == 1 &&
+    advisory.execution_permitted = (meta_authorized_for_cycle &&
         state.execution_ready && state.system_status != UNIFIED_STATUS_META_LOCKED &&
         advisory.recommended_execution_scale > 0.0f) ? 1 : 0;
     advisory.resilience_factor = (state.system_status == UNIFIED_STATUS_NOMINAL) ? 1.0f : 0.5f;
@@ -210,9 +217,25 @@ bool AILLEEngine::unifiedExecutionPermitted() const noexcept {
         unified_state_->execution_ready == 1 && unified_advisory_->execution_permitted == 1;
 }
 
+std::uint64_t AILLEEngine::nextGovernanceCycleId() const noexcept {
+    std::lock_guard<std::mutex> lock(engine_mtx_);
+    if (!unified_state_ || !unified_advisory_) return 0;
+    const auto maximum = std::numeric_limits<std::uint64_t>::max();
+    const auto processed = unified_metrics_ ? unified_metrics_->total_cycles_processed : 0;
+    if (unified_state_->cycle_sequence_id == maximum || processed == maximum) return 0;
+    if (sync_tick_ && sync_tick_->tick_index > 0) {
+        if (sync_tick_->tick_index <= unified_state_->cycle_sequence_id) return 0;
+        return sync_tick_->tick_index;
+    }
+    return std::max(unified_state_->cycle_sequence_id + 1, processed + 1);
+}
+
 void AILLEEngine::evaluate_unified_runtime() {
-    const MetaGovernanceState* current_meta_state = meta_state_;
-    meta_state_ = nullptr;
+    std::lock_guard<std::mutex> lock(engine_mtx_);
+    evaluate_unified_runtime_unlocked(nullptr);
+}
+
+void AILLEEngine::evaluate_unified_runtime_unlocked(const MetaGovernanceState* meta_state) {
     if (!unified_state_ || !unified_advisory_) return;
     UnifiedRuntimeConfig default_cfg;
     const UnifiedRuntimeConfig& cfg = unified_config_ ? *unified_config_ : default_cfg;
@@ -228,12 +251,30 @@ void AILLEEngine::evaluate_unified_runtime() {
         anomaly_advisory_,
         stabilizer_advisory_,
         stress_state_,
-        current_meta_state,
+        meta_state,
         cfg,
         safety_state_,
         sync_tick_
     );
     *unified_state_ = mutable_state;
+}
+
+void AILLEEngine::evaluate_unified_advisories_unlocked(const MetaGovernanceState* meta_state) noexcept {
+    evaluate_btc_advisory();
+    evaluate_eth_advisory();
+    evaluate_oil_advisory();
+    evaluate_gold_advisory();
+    evaluate_silver_advisory();
+    evaluate_copper_advisory();
+    evaluate_natgas_advisory();
+    evaluate_platinum_advisory();
+    evaluate_forex_usd_advisory();
+    evaluate_volume_advisory();
+    evaluate_anomaly_advisory();
+    evaluate_wnfs_advisory();
+    evaluate_macro_advisory();
+    evaluate_stabilizer_advisory();
+    evaluate_unified_runtime_unlocked(meta_state);
 }
 
 } // namespace AILLE

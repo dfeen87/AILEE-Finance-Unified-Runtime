@@ -13,6 +13,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <atomic>
 #include <stdexcept>
 #include <string>
 #include <filesystem>
@@ -129,6 +130,25 @@ void sell_governor() {
     auto decision = governor.evaluateSell(signals);
     require(decision.level == 0 && decision.allowed_sell_amount > 799 && decision.allowed_sell_amount < 801,
             "valid SELL changed");
+
+    const double maximum = std::numeric_limits<double>::max();
+    for (double confidence : {-maximum, -1e-12, 1.0 + 1e-12, maximum,
+                              std::numeric_limits<double>::quiet_NaN(),
+                              std::numeric_limits<double>::infinity()}) {
+        auto malformed = signals;
+        malformed.feeds = {{"a", 100.0, confidence}, {"b", 100.0, confidence}};
+        require(governor.evaluateSell(malformed).consensus_score == 0.0,
+                "native backend aggregated invalid confidence");
+    }
+
+    for (double confidence : {0.0, 1.0}) {
+        signals.feeds = {{"a", 100.0, confidence}};
+        require(std::abs(governor.evaluateSell(signals).consensus_score - confidence * 0.70) < 1e-12,
+                "native single-feed confidence boundary differs from Python contract");
+        signals.feeds = {{"a", 100.0, confidence}, {"b", 100.0, confidence}};
+        require(governor.evaluateSell(signals).consensus_score == confidence,
+                "native multi-feed confidence boundary changed");
+    }
 }
 
 void unified_evidence() {
@@ -188,6 +208,7 @@ void unified_evidence() {
 
     AILLE::MetaGovernanceState meta{};
     meta.execution_ready = 1;
+    meta.authorization_cycle_id = 1;
     for (float severity : {0.5f, 0.9f, 1.0f, 80.0f, 80.1f}) {
         state = {};
         metrics = {};
@@ -250,17 +271,62 @@ void bound_governance() {
     engine.set_unified_runtime_metrics(&authorized_metrics);
     engine.set_unified_runtime_advisory(&authorized_advisory);
     engine.set_unified_runtime_config(&authorized_config);
-    engine.set_meta_governance_state(&meta);
-    decision = engine.makeDecision(signals, 2);
+    meta.authorization_cycle_id = engine.nextGovernanceCycleId();
+    require(meta.authorization_cycle_id == 1, "initial governance cycle id differs");
+    decision = engine.makeDecision(signals, 2, meta);
     require(decision.status == AILLE::DECISION_VALID && decision.execution_authorized,
             "fresh explicit governance authorization not propagated");
-    decision = engine.makeDecision(signals, 2);
+    decision = engine.makeDecision(signals, 2, meta);
     require(decision.status == AILLE::DECISION_VALID && !decision.execution_authorized,
             "consumed authorization was reused by a later decision");
-    engine.set_meta_governance_state(&meta);
-    decision = engine.makeDecision(signals, 2);
+    meta.authorization_cycle_id = engine.nextGovernanceCycleId();
+    decision = engine.makeDecision(signals, 2, meta);
     require(decision.status == AILLE::DECISION_VALID && decision.execution_authorized,
             "fresh authorization did not recover from an unlatched missing-governance lock");
+
+    meta.authorization_cycle_id = 99;
+    decision = engine.makeDecision(signals, 2, meta);
+    require(decision.status == AILLE::DECISION_VALID && !decision.execution_authorized &&
+            authorized_state.system_status == AILLE::UNIFIED_STATUS_META_LOCKED,
+            "stale cycle-bound authorization was accepted");
+}
+
+void concurrent_governance() {
+    AILLE::AILLEEngine engine;
+    AILLE::UnifiedRuntimeState state;
+    AILLE::UnifiedRuntimeMetrics metrics;
+    AILLE::UnifiedRuntimeAdvisory advisory;
+    AILLE::UnifiedRuntimeConfig config;
+    engine.set_unified_runtime_state(&state);
+    engine.set_unified_runtime_metrics(&metrics);
+    engine.set_unified_runtime_advisory(&advisory);
+    engine.set_unified_runtime_config(&config);
+
+    AILLE::MetaGovernanceState authorization{};
+    authorization.execution_ready = 1;
+    authorization.authorization_cycle_id = engine.nextGovernanceCycleId();
+    AILLE::ModelSignal signals[] = {{0.1f, 0.9f, 0}, {0.1f, 0.9f, 1}};
+    std::atomic<int> ready{0};
+    std::atomic<bool> start{false};
+    AILLE::Decision decisions[2];
+    std::thread workers[2];
+    for (int i = 0; i < 2; ++i) {
+        workers[i] = std::thread([&, i] {
+            ready.fetch_add(1, std::memory_order_release);
+            while (!start.load(std::memory_order_acquire)) std::this_thread::yield();
+            decisions[i] = engine.makeDecision(signals, 2, authorization);
+        });
+    }
+    while (ready.load(std::memory_order_acquire) != 2) std::this_thread::yield();
+    start.store(true, std::memory_order_release);
+    for (auto& worker : workers) worker.join();
+
+    const int authorized = static_cast<int>(decisions[0].execution_authorized) +
+                           static_cast<int>(decisions[1].execution_authorized);
+    require(authorized == 1, "concurrent reuse authorized more than its bound cycle");
+    require(decisions[0].status == AILLE::DECISION_VALID &&
+            decisions[1].status == AILLE::DECISION_VALID,
+            "concurrent advisory decisions were not preserved");
 }
 
 void native_governance() {
@@ -299,17 +365,38 @@ void unified_replay() {
     meta.execution_ready=1;
     AILLE::SyncTick tick;
     tick.tick_index=10; tick.timestamp_ns=10;
+    meta.authorization_cycle_id=10;
     auto result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,&meta,{},nullptr,&tick);
     require(result.execution_permitted, "fresh synchronized evidence rejected");
     result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,&meta,{},nullptr,&tick);
     require(!result.execution_permitted && result.hft_freeze_active, "native synchronized replay authorized");
     // Native fault state is latched. Explicit state/metrics reset is required.
     tick.tick_index=11; tick.timestamp_ns=11;
+    meta.authorization_cycle_id=11;
     result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,&meta,{},nullptr,&tick);
     require(!result.execution_permitted, "native lock reset implicitly");
     state={}; metrics={};
     result=AILLE::evaluate_unified_runtime(state, metrics, nullptr,nullptr,nullptr,nullptr,&meta,{},nullptr,&tick);
     require(result.execution_permitted, "explicit native reset failed");
+
+    AILLE::AILLEEngine engine;
+    AILLE::UnifiedRuntimeState engine_state;
+    AILLE::UnifiedRuntimeAdvisory engine_advisory;
+    AILLE::UnifiedRuntimeConfig engine_config;
+    AILLE::SyncTick engine_tick;
+    engine_tick.tick_index = 10;
+    engine_tick.timestamp_ns = 10;
+    engine.set_unified_runtime_state(&engine_state);
+    engine.set_unified_runtime_advisory(&engine_advisory);
+    engine.set_unified_runtime_config(&engine_config);
+    engine.set_sync_tick(&engine_tick);
+    meta.authorization_cycle_id = engine.nextGovernanceCycleId();
+    AILLE::ModelSignal signals[] = {{0.1f, 0.9f, 0}, {0.1f, 0.9f, 1}};
+    auto decision = engine.makeDecision(signals, 2, meta);
+    require(decision.execution_authorized == 1, "synchronized authorization without metrics rejected");
+    decision = engine.makeDecision(signals, 2, meta);
+    require(decision.execution_authorized == 0,
+            "replayed synchronized authorization accepted when metrics are unbound");
 }
 
 void durable_audit() {
@@ -357,6 +444,79 @@ void durable_audit() {
     try { AILLE::AuditLogger corrupted(path); } catch (const std::runtime_error&) { rejected=true; }
     require(rejected,"torn durable record accepted on restart");
     std::filesystem::remove(path); std::filesystem::remove(path+".journal");
+
+    const auto legacy_path = (std::filesystem::temp_directory_path() /
+        ("ailee-legacy-audit-"+std::to_string(std::chrono::high_resolution_clock::now().time_since_epoch().count())+".csv")).string();
+    {
+        AILLE::AuditRecord legacy_record;
+        legacy_record.timestamp_ns = 2;
+        legacy_record.decision_id = 1;
+        legacy_record.schema_version = AILLE::AUDIT_RECORD_SCHEMA_LEGACY;
+        const std::uint8_t legacy_hash[32] = {
+            0x40, 0x6c, 0x74, 0xf1, 0xf5, 0x9e, 0x09, 0x73,
+            0x77, 0x25, 0x5a, 0xf8, 0x00, 0xbe, 0x9a, 0x40,
+            0xa3, 0xf8, 0x1d, 0xef, 0x69, 0xba, 0x83, 0x7a,
+            0x74, 0xb2, 0xe3, 0xf1, 0x31, 0x87, 0x35, 0xf1
+        };
+        std::memcpy(legacy_record.hash, legacy_hash, sizeof(legacy_hash));
+        std::ofstream journal(legacy_path + ".journal", std::ios::binary);
+        journal << "AILEE-AUDIT-256-V1\n";
+        journal.write(reinterpret_cast<const char*>(&legacy_record), sizeof(legacy_record));
+        journal.close();
+        std::filesystem::permissions(legacy_path + ".journal",
+            std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
+        std::ofstream legacy_csv(legacy_path);
+        legacy_csv << "timestamp,decision_id,status,final_value,confidence,models_agreed,fallback_used,reasoning,contributing_models,symbol,strategy_id,user_id,hash,prev_hash\n";
+    }
+    AILLE::Decision authorized_decision;
+    authorized_decision.status = AILLE::DECISION_VALID;
+    authorized_decision.execution_authorized = 1;
+    authorized_decision.confidence = 0.9f;
+    authorized_decision.final_value = 0.1f;
+    {
+        AILLE::AuditLogger legacy(legacy_path);
+        require(legacy.getAuditTrailSize() == 1 && legacy.verifyIntegrity(),
+                "historical V1 audit chain no longer verifies");
+        require(legacy.getAuditTrail()[0].schema_version == AILLE::AUDIT_RECORD_SCHEMA_LEGACY,
+                "historical authorization was not preserved as unknown");
+        legacy.logDecision(authorized_decision, "SPY", "test");
+        require(legacy.getAuditTrail()[1].execution_authorized == 1 && legacy.verifyIntegrity(),
+                "V2 authorization evidence was not included in the hash chain");
+    }
+    {
+        AILLE::AuditLogger recovered(legacy_path);
+        require(recovered.getAuditTrailSize() == 2 && recovered.verifyIntegrity() &&
+                recovered.getAuditTrail()[0].schema_version == AILLE::AUDIT_RECORD_SCHEMA_LEGACY &&
+                recovered.getAuditTrail()[1].execution_authorized == 1,
+                "mixed legacy/V2 audit recovery lost authorization semantics");
+    }
+    std::ifstream legacy_csv(legacy_path);
+    std::string csv_header;
+    std::getline(legacy_csv, csv_header);
+    require(csv_header.find("execution_authorized") == std::string::npos,
+            "legacy CSV was rewritten in place");
+    std::ifstream migrated_csv(legacy_path + ".v2.csv");
+    std::string csv_contents((std::istreambuf_iterator<char>(migrated_csv)),
+                             std::istreambuf_iterator<char>());
+    require(csv_contents.find("record_schema,execution_authorized") != std::string::npos &&
+            csv_contents.find(",0,unknown") != std::string::npos &&
+            csv_contents.find(",2,true") != std::string::npos,
+            "versioned CSV migration did not distinguish historical and current authorization");
+    const auto report_path = legacy_path + ".report";
+    {
+        AILLE::AuditLogger recovered(legacy_path);
+        recovered.generateReport(report_path, 0, std::numeric_limits<std::uint64_t>::max());
+    }
+    std::ifstream report_file(report_path);
+    const std::string report_contents((std::istreambuf_iterator<char>(report_file)),
+                                      std::istreambuf_iterator<char>());
+    require(report_contents.find("Execution authorized:unknown") != std::string::npos &&
+            report_contents.find("Execution authorized:true") != std::string::npos,
+            "audit report lost historical unknown or current authorization evidence");
+    std::filesystem::remove(legacy_path);
+    std::filesystem::remove(legacy_path + ".v2.csv");
+    std::filesystem::remove(legacy_path + ".journal");
+    std::filesystem::remove(report_path);
 }
 
 void canonical_math() {
@@ -385,6 +545,7 @@ int main(int argc, char** argv) {
         {"engine_reconfigure", engine_reconfigure}, {"sell_governor", sell_governor},
         {"unified_evidence", unified_evidence},
         {"bound_governance", bound_governance},
+        {"concurrent_governance", concurrent_governance},
         {"native_governance", native_governance}, {"unified_replay", unified_replay},
         {"durable_audit", durable_audit},
         {"canonical_math", canonical_math},

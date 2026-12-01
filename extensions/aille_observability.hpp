@@ -233,6 +233,7 @@ public:
             AILLE::Decision safe_decision = input_decision;
             safe_decision.status = AILLE::FALLBACK_ACTIVATED;
             safe_decision.final_value = 0.0f; // zero-position advisory
+            safe_decision.execution_authorized = 0;
             safe_decision.fallback_used = true;
             safe_decision.setReasoning("Hardware fault detected - safe fallback/zero-position advisory");
             return safe_decision;
@@ -243,6 +244,7 @@ public:
             AILLE::Decision safe_decision = input_decision;
             safe_decision.status = AILLE::FALLBACK_ACTIVATED;
             safe_decision.final_value = 0.0f; // reduce risk to zero
+            safe_decision.execution_authorized = 0;
             safe_decision.fallback_used = true;
             safe_decision.setReasoning("Kill switch engaged - reduced risk advisory");
             return safe_decision;
@@ -255,6 +257,7 @@ public:
 
             AILLE::Decision veto_decision = input_decision;
             veto_decision.final_value = 0.0f;
+            veto_decision.execution_authorized = 0;
             veto_decision.fallback_used = true;
             char buf[256];
             snprintf(buf, sizeof(buf), "Safety layer veto: %s", input_decision.getReasoningString());
@@ -262,6 +265,9 @@ public:
             return veto_decision;
         }
 
+        if (input_decision.status != AILLE::DECISION_VALID || input_decision.fallback_used) {
+            input_decision.execution_authorized = 0;
+        }
         return input_decision;
     }
 

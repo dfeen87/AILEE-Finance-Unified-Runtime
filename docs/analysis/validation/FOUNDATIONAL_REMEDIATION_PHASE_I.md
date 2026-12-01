@@ -1,12 +1,11 @@
-# Foundational Remediation Phase I
+# Foundational Remediation Phase I — Review Follow-up
 
 ## Result
 
 Implemented the bounded corrections for FND-GOV-001 through FND-GOV-005 and
-the protective response for FND-EXEC-006. The working branch is
-`fix/foundational-governance-integrity`, based on `origin/main` at
-`88d554e9611c4f01c675dac238730bb7dffa5cc7`. No changes were made to `main`;
-this work has not been committed, pushed, or published as a pull request.
+the protective response for FND-EXEC-006, then addressed the confirmed
+independent-review findings on the existing PR #130 branch
+`fix/foundational-governance-integrity`. No changes were made to `main`.
 
 The implementation preserves advisory results while requiring explicit
 governance authorization for routing. It does **not** claim a daily drawdown
@@ -32,39 +31,43 @@ request.
 **Correction.** Python defaults `meta_execution_ready` to false and rejects
 malformed non-boolean values. C++ state/advisory defaults deny, the
 meta-governance state is initialized to zero, and permission requires a
-present state whose `execution_ready` is exactly `1`. `AILLEEngine` consumes
-its bound meta-state at the next runtime evaluation, so a previous affirmative
-binding is not reused on a later decision. Advisory evaluation remains
-available when authorization is absent. `Decision.execution_authorized`
-defaults to false, is populated only from the evaluated governance state, and
-the standard provider router accepts only the exact value `1`. REST output
+present state whose `execution_ready` is exactly `1`. Advisory evaluation
+remains available when authorization is absent. `Decision.execution_authorized`
+defaults to false and is populated only from explicitly evaluated governance
+state. The standard provider router requires the exact value `1`; REST output
 reports the authorization bit.
 
 **Regression coverage.** Python tests cover omitted and malformed authorization
 and preserve advisory results. Native tests cover absent and malformed state,
-a default-constructed state over prefilled storage, one-shot engine binding,
-and recovery only after a fresh binding. The installed SDK consumer and REST
-lifecycle tests verify that ungoverned advisories remain unauthorized.
+a default-constructed state over prefilled storage, decision-cycle binding,
+stale/replayed evidence, concurrent reuse, and fresh-cycle recovery. The
+installed SDK consumer and REST lifecycle tests verify that ungoverned
+advisories remain unauthorized.
 
 **Compatibility.** Python callers must pass an explicit boolean for every
 cycle. C++ callers must bind a fresh `MetaGovernanceState` before each engine
-decision; manually constructed `Decision` objects and status-only routes are
-no longer permissive. The authorization byte reuses a reserved byte, so the
-structure size/layout matched the baseline in the local GNU 13.3 x86_64
-comparison (`sizeof(Decision) == 424`, `timestamp_ns` offset `24`); this is
-not a cross-platform ABI guarantee. The routing behavior is breaking and
-requires release/version review.
+decision, including its nonzero `authorization_cycle_id`, and pass it by value
+to `makeDecision`; manually constructed `Decision` objects and status-only
+routes are no longer permissive. The authorization byte reuses a reserved
+byte, so the structure size/layout matched the baseline in the local GNU 13.3
+x86_64 comparison (`sizeof(Decision) == 424`, `timestamp_ns` offset `24`);
+this is not a cross-platform ABI guarantee. The routing behavior is breaking
+and requires release/version review.
 
-**Remaining boundary.** The direct C++ evaluator has no timestamp or
-generation field with which to determine whether a caller-supplied state is
-semantically fresh. The engine's binding is consumed once, but callers of the
-lower-level evaluator remain responsible for supplying current evidence.
-`AILLEEngine` retains raw advisory/state pointers and its setter/evaluation API
-still requires callers to serialize rebinding with decisions; this change does
-not claim concurrent pointer-update safety.
-`Decision` is a public in-process value type; this flag is a routing contract,
-not a cryptographic capability against code that can construct or alter the
-value.
+**Remaining boundary.** The engine no longer retains a raw governance-state
+pointer. A value snapshot is evaluated under the same engine mutex as its
+decision; a cycle identifier must match the next runtime evaluation, and
+replayed/stale state fails closed. This binds authority to one engine
+evaluation cycle, not to a cryptographic identity or authenticated evidence
+producer. Callers remain responsible for computing current governance evidence
+and supplying it only to its intended decision. The lower-level
+`evaluate_unified_runtime` remains a direct API: callers must serialize access
+to its mutable state and must not mutate supplied evidence during evaluation.
+`Decision` is a public in-process value type, not a cryptographic capability
+against code that can construct or alter it.
+Replay detection also uses the persisted runtime cycle sequence when optional
+metrics are unbound; otherwise a repeated synchronized tick could be accepted
+because a temporary metrics object restarts at zero.
 
 ### FND-GOV-002 — Immutable governance context
 
@@ -183,74 +186,130 @@ explicit acknowledgement that the adapter supplies no drawdown protection.
 The standalone daemon blocks all non-mock auto-execution. No live brokerage
 connectivity or financial transaction was used or added.
 
+## Independent-review follow-up
+
+### REV-GOV-001 — Decision-scoped authorization and concurrency
+
+The original ThreadSanitizer probe races `set_meta_governance_state()` against
+`makeDecision()` at reviewed commit
+`d0d5fe87179214b78698d0c0983d9348348478e4`. TSAN reported a read in
+`extensions/aille_unified_runtime.cpp:214` concurrent with a pointer write in
+`aille.hpp:832`.
+
+The engine no longer retains or mutates a shared governance-state pointer.
+Callers pass an owned `MetaGovernanceState` value to `makeDecision`; one engine
+mutex covers advisory evaluation, governance-cycle verification, and decision
+evaluation. A nonzero cycle ID must match the next runtime cycle. Sequential
+reuse, replay and stale cycle IDs do not authorize a later decision, and
+concurrent calls sharing the same cycle cannot both consume it. This is cycle
+freshness, not authenticated provenance: callers must compute current facts
+and supply the evidence only to the intended decision. `nextGovernanceCycleId`
+is a snapshot hint, not a reservation; if another evaluation advances first,
+the evidence is rejected. Direct callers of `evaluate_unified_runtime` remain
+responsible for synchronizing its mutable state and evidence.
+
+### REV-EXEC-002 — Revoking authorization at safety boundaries
+
+Enclave, HAL and observability safety paths clear the authorization bit when
+producing a fallback, rejected or otherwise non-valid decision. The standard
+provider router also rejects `fallback_used`, including the malformed
+combination of a valid status and a fallback flag. Regression cases assert
+status and authorization independently for applicable safety transformations;
+provider tests separately assert that authorized fallback-flagged decisions
+are not submitted.
+
+### REV-GOV-003 — Native/Python SELL confidence parity
+
+The native fallback now neutralizes any non-finite or out-of-range confidence
+before aggregation and uses the Python contract's single-feed 70% weighting.
+Native and Python tests cover negative, above-one, extreme finite, NaN,
+infinity, exact-zero, exact-one, single-feed and multi-feed cases. The native
+extreme-intermediate test now expects neutral consensus because its prior
+expectation depended on invalid confidence contributing.
+
+### REV-AUDIT-004 — Authorization serialization and legacy compatibility
+
+New native audit records use schema 2; the authorization bit is included in
+the canonical hash, CSV, and generated report. Existing schema-0 records keep
+their prior canonical representation and hashes; their authorization remains
+`unknown`, not false or true. A legacy CSV is left intact and a separate
+`.v2.csv` is rebuilt from the verified journal. Recovery tests cover a known
+legacy digest, mixed old/new records, authorization hashing, export, and
+reporting.
+
+REST responses and the unified-server JSON serializer expose the explicit
+field. The REST endpoint does not accept caller-asserted governance authority
+and remains advisory-only. Maintained README, plugin, REST, metrics and C++
+example guidance now requires both `DECISION_VALID` and
+`execution_authorized == 1`; fallback output is never described as executable.
+
+### REV-EXEC-005 — Direct provider submission and drawdown
+
+`submitOrder(OrderRequest)` remains a low-level transport method without a
+Decision or governance evidence. Direct callers own authorization and
+provider-specific risk checks; it is not represented as governed execution.
+`routeDecision()` is the convenience path that enforces the decision veto.
+The existing drawdown opt-out remains explicit: zero does not provide
+protection, and positive unsupported protection blocks non-mock submissions.
+No execution architecture or live connectivity was added.
+
 ## Modified files
 
-- **Governance/runtime:** `aille.hpp`,
+- **Runtime and audit:** `aille.hpp`, `aille_audit.cpp`,
   `extensions/aille_unified_runtime.cpp`,
-  `extensions/aille_unified_runtime.hpp`,
   `extensions/aille_meta_governance.hpp`,
-  `extensions/aille_rest_api.hpp`,
-  `ailee_plugins/IExecutionProvider.hpp`,
-  `core/finance_kernel/kernel_context.py`,
-  `core/finance_kernel/unified_runtime.py`.
-- **SELL evidence/audit:** `ailee_finance/domains/finance/sell_governance.py`,
-  `ailee_finance/domains/finance/ailee_finance_domain.py`.
-- **Drawdown gates:** `ailee_plugins/plugins/execution/alpaca/AlpacaExecution.cpp`,
-  `ailee_plugins/plugins/execution/alpaca/AlpacaExecution.hpp`,
-  `examples/volume_auto_trader.cpp`.
-- **Examples and migration documentation:** `examples/unified_runtime_demo.cpp`,
-  `README.md`, `docs/integrations/trading-platforms.md`,
-  `docs/releases/execution-integrity-hardening.md`.
-- **Regression tests/consumer checks:** `scripts/verify_cmake_consumer.sh`,
-  `tests/alpaca_authorization_driver.cpp`,
+  `extensions/aille_meta_governance.cpp`,
+  `extensions/aille_enclave.hpp`, `extensions/aille_hal.hpp`,
+  `extensions/aille_observability.hpp`.
+- **Interfaces and maintained guidance:** `ailee_plugins/IExecutionProvider.hpp`,
+  `README.md`, `docs/api/REST_API.md`, `docs/api/plugin_guide.md`,
+  `docs/metrics/metrics_extension.md`,
+  `docs/releases/execution-integrity-hardening.md`,
+  `docs/analysis/validation/FOUNDATIONAL_REMEDIATION_PHASE_I.md`,
+  `examples/example.cpp`, `examples/metrics_integration.cpp`,
+  `examples/unified_server.cpp`.
+- **Regression coverage:** `CMakeLists.txt`,
+  `src/ailee_finance_governor.cpp`,
   `tests/alpaca_integrity_driver.cpp`,
-  `tests/alpaca_transport_driver.cpp`,
-  `tests/rest_lifecycle.cpp`,
-  `tests/test_ailee_finance_sell_governance.py`,
-  `tests/test_alpaca_authorization.py`,
   `tests/test_alpaca_integrity.py`,
-  `tests/test_finance_kernel_context.py`,
-  `tests/test_finance_kernel_unified.py`,
-  `tests/test_governance_execution_integrity.py`,
-  `tests/test_trust_boundary_hardening.py`,
-  `tests/trust_boundary_hardening.cpp`,
-  `tests/unit_tests.cpp`.
+  `tests/test_ailee_finance_sell_governance.py`,
+  `tests/trust_boundary_hardening.cpp`, `tests/unit_tests.cpp`.
 
 ## Verification
 
 Environment: Ubuntu 24.04 container, Python 3.12.3, GCC 13.3.0, CMake 4.5.1
 from `/tmp/ailee-phase1-venv`. Brokerage-facing checks used local synthetic
-servers only.
+servers only; no live credentials, accounts or transactions were used.
 
 | Check | Command | Result |
 |---|---|---|
-| Full Python suite | `PYTHONPATH=. /tmp/ailee-phase1-venv/bin/python -m pytest -q -p no:cacheprovider tests/` | **1009 passed** |
-| Full optimized Python suite | `PYTHONPATH=. /tmp/ailee-phase1-venv/bin/python -O -m pytest -q -p no:cacheprovider tests/` | **1009 passed**; pytest emitted its expected warning that ordinary test `assert` statements are disabled under `-O`. A focused subprocess regression uses explicit runtime checks under optimized Python. |
-| Final focused Python governance regressions | `PYTHONPATH=. /tmp/ailee-phase1-venv/bin/python -m pytest -q -p no:cacheprovider tests/test_finance_kernel_context.py tests/test_finance_kernel_unified.py tests/test_ailee_finance_sell_governance.py` | **141 passed** after the concurrent context-update regression was finalized |
-| Alpaca authorization/integrity | `PYTHONPATH=. /tmp/ailee-phase1-venv/bin/python -m pytest -q -p no:cacheprovider tests/test_alpaca_authorization.py tests/test_alpaca_integrity.py` | **159 passed** |
-| C++ regression harness | `make test_suite && ./test_suite` | **197 passed, 0 failed** |
-| Native Release trust-boundary/synchronization tests | `PATH=/tmp/ailee-phase1-venv/bin:$PATH cmake -S . -B /tmp/ailee-phase1-trust -DCMAKE_BUILD_TYPE=Release -DAILLE_BUILD_TESTS=ON && PATH=/tmp/ailee-phase1-venv/bin:$PATH cmake --build /tmp/ailee-phase1-trust --parallel 2 && PATH=/tmp/ailee-phase1-venv/bin:$PATH ctest --test-dir /tmp/ailee-phase1-trust --output-on-failure` | **14/14 passed** |
+| Full Python suite | `PYTHONPATH=. /tmp/ailee-phase1-venv/bin/python -m pytest -q -p no:cacheprovider tests/` | **1012 passed** |
+| Full optimized Python suite | `PYTHONPATH=. /tmp/ailee-phase1-venv/bin/python -O -m pytest -q -p no:cacheprovider tests/` | **1012 passed**; pytest emitted its expected warning that ordinary test `assert` statements are disabled under `-O`. |
+| Synthetic Alpaca authorization/integrity | `PYTHONPATH=. /tmp/ailee-phase1-venv/bin/python -m pytest -q -p no:cacheprovider tests/test_alpaca_authorization.py tests/test_alpaca_integrity.py` | **160 passed** |
+| Complete C++ regression harness | `make test_suite CXXFLAGS='-std=c++20 -Wall -Wextra -Wpedantic -O3' && ./test_suite` | **197 passed, 0 failed** |
+| Release trust-boundary and synchronization tests | `PATH=/tmp/ailee-phase1-venv/bin:$PATH cmake -S . -B /tmp/ailee-phase1-review-remediation -DCMAKE_BUILD_TYPE=Release -DAILLE_BUILD_TESTS=ON && PATH=/tmp/ailee-phase1-venv/bin:$PATH cmake --build /tmp/ailee-phase1-review-remediation --parallel 2 && PATH=/tmp/ailee-phase1-venv/bin:$PATH ctest --test-dir /tmp/ailee-phase1-review-remediation --output-on-failure` | **15/15 passed**, including cycle reuse, concurrency, replay, audit migration and recovery |
+| Baseline TSAN reproduction | Detached worktree at reviewed commit `d0d5fe8`; one thread rebound between two stable meta-state objects while another repeatedly called `makeDecision` (100,000 iterations each), built with `-fsanitize=thread -O1 -g` | **Reproduced data race**: read of shared pointer in `extensions/aille_unified_runtime.cpp:214` versus write in `aille.hpp:832` |
+| Corrected TSAN concurrency regression | Corrected CMake tree built with `-fsanitize=thread -O1 -g`; `TSAN_OPTIONS=halt_on_error=1 /tmp/ailee-corrected-tsan/trust_boundary_hardening concurrent_governance` | **Passed**, no TSAN report |
 | Installed/relocated SDK consumers | `PATH=/tmp/ailee-phase1-venv/bin:$PATH ./scripts/verify_cmake_consumer.sh` | Debug and Release consumers passed |
-| REST lifecycle | `PATH=/tmp/ailee-phase1-venv/bin:$PATH make -j2 rest_api_server rest_lifecycle_test && timeout 60 ./rest_lifecycle_test && /tmp/ailee-phase1-venv/bin/python scripts/verify_rest_lifecycle.py && /tmp/ailee-phase1-venv/bin/python -O scripts/verify_rest_lifecycle.py` | Native readiness and all lifecycle cases passed; Python lifecycle passed normally and optimized |
-| Deterministic simulation | `PYTHONPATH=. /tmp/ailee-phase1-venv/bin/python simulations/aille_simulation.py` | Completed; output is synthetic and is **not** evidence of financial performance or drawdown protection |
-| Modified C++ demo translation unit | `g++ -std=c++20 -Wall -Wextra -Wpedantic -I. -Iextensions -fsyntax-only examples/unified_runtime_demo.cpp` | Passed |
+| REST lifecycle | `make rest_api_server rest_lifecycle_test`, native lifecycle executable, then `scripts/verify_rest_lifecycle.py` normally and with `-O` | Native HTTP/readiness/restart/bind-collision and Python normal/optimized lifecycle checks passed |
+| Deterministic simulation | `PYTHONPATH=. /tmp/ailee-phase1-venv/bin/python simulations/aille_simulation.py` | Completed with synthetic data; output is **not** evidence of financial performance or drawdown protection |
+| Updated C++ examples | `g++ -std=c++20 -Wall -Wextra -Wpedantic -I. -Iextensions -fsyntax-only examples/example.cpp examples/metrics_integration.cpp` | Passed |
 | Patch whitespace | `git diff --check` | Passed |
 
-`cmake` was installed only in the isolated validation environment, so initial
-commands without that environment on `PATH` stopped with `cmake: not found`;
-reruns with the environment's `PATH` passed. The optional Makefile target
-`make unified_runtime_demo` did not build in this environment: its command
-omits WebSocket++ include flags, and supplying those flags then exposed
-C++20-incompatible constructors in the vendored WebSocket++ headers. This
-existing target/dependency issue was not changed; the modified translation
-unit passed its direct syntax check. The C++ builds also emitted existing
-misleading-indentation warnings in `broker_json.hpp`; no unrelated warning
-cleanup was included.
+The C++ builds emitted the existing ABI note for a 64-byte-aligned by-value
+parameter and pre-existing misleading-indentation warnings in
+`broker_json.hpp`; no unrelated warning cleanup was included. `examples/unified_server.cpp`
+could not be syntax-checked because the repository does not contain its
+`httplib.h` dependency. The REST API itself was built and its lifecycle tests
+passed. No cross-platform build or filesystem power-loss certification is
+claimed.
 
 ## Remaining limitations and disposition
 
-- This work does not establish semantic freshness for a state repeatedly
-  supplied directly to the lower-level C++ evaluator.
+- Cycle IDs reject accidental stale and replayed authorization but do not
+  authenticate evidence producers or bind financial facts cryptographically.
+  Direct lower-level evaluator callers must serialize state access and provide
+  intended current evidence.
 - The context's immutability contract protects normal API use, not hostile
   reflection inside the same Python process.
 - SELL audit status is response-visible; this change does not add a stronger
@@ -262,8 +321,8 @@ cleanup was included.
 - Verification was local to Linux/GCC and Python 3.12. No cross-platform
   compiler matrix, power-loss test, live account, live order, or external
   broker behavior was exercised.
-- No Phase II work, release tagging, commit, push, merge, or pull request was
-  performed.
+- No Phase II work, release tagging, merge, or release was performed. The
+  existing PR remains the only intended review surface.
 
 Phase I is complete for the requested six findings, subject to the explicit
 limitations above. Any future drawdown enforcement requires a separately

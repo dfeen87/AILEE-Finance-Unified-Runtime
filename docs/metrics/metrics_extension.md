@@ -70,13 +70,12 @@ AILLE::Decision decision = engine.makeDecision(signals);
 // Observe (read-only)
 metrics.observeDecision(decision);
 
-// Execute based on decision
-if (decision.status == AILLE::DECISION_VALID) {
-    execute_trade(decision.final_value);
-} else if (decision.fallback_used) {
-    execute_trade(decision.final_value);  // conservative
+// This example has no governance binding; its decisions remain advisory.
+if (decision.status == AILLE::DECISION_VALID &&
+    decision.execution_authorized == 1 && !decision.fallback_used) {
+    route_to_separately_validated_execution(decision);
 } else {
-    skip_trade();
+    skip_trade();  // Includes fallback and unauthorized valid advisories.
 }
 ```
 

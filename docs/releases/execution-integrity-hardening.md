@@ -33,15 +33,22 @@ evidence do not authorize execution. Provider overrides must preserve this
 veto. Its default market request remains simulation-only with this adapter;
 non-mock callers must construct an explicitly bounded order instead.
 
-This is a behavioral migration for C++ integrations: bind and refresh a
-`MetaGovernanceState` before each `AILLEEngine::makeDecision` call, and only
-route decisions whose explicit authorization bit is true. The binding is
-consumed by the next unified-runtime evaluation so an old affirmative state
-cannot be reused accidentally. Manually-created `Decision` values default to
-unauthorized; integrations that previously treated `DECISION_VALID` as
-permission must add an authoritative governance check. The decision structure
-reuses a formerly reserved byte, but the routing contract change requires a
-breaking-release review.
+This is a behavioral migration for C++ integrations: obtain the next cycle
+identifier with `AILLEEngine::nextGovernanceCycleId()`, evaluate the existing
+authoritative governance inputs for that cycle, and pass the resulting
+`MetaGovernanceState` by value to `makeDecision`. Authorization is accepted
+only when its nonzero `authorization_cycle_id` matches that exact evaluation
+cycle. The engine serializes decision evaluations; reusing or replaying a
+cycle-bound state cannot authorize a later cycle. Cycle matching prevents
+accidental stale reuse, but does not authenticate the evidence producer or
+prove that a caller supplied current external facts. The caller must not
+mutate evidence during a lower-level direct call to
+`evaluate_unified_runtime`.
+
+Manually-created `Decision` values default to unauthorized; integrations that
+previously treated `DECISION_VALID` as permission must add an authoritative
+governance check. The decision structure reuses a formerly reserved byte, but
+the routing contract change requires a breaking-release review.
 
 Python unified-runtime inputs likewise default `meta_execution_ready` to
 false; integrations must explicitly supply a boolean authorization for each
@@ -57,6 +64,17 @@ therefore blocks non-mock directional submissions; setting it to zero is an
 explicit opt-out, not a protection guarantee. The standalone volume daemon
 rejects all non-mock auto-execution until durable daily baseline and lockout
 semantics are implemented. Mock simulations remain available.
+
+`IExecutionProvider::routeDecision` applies the Decision status and explicit
+authorization veto. Its low-level `submitOrder(OrderRequest)` method has no
+Decision or governance evidence and is caller-managed transport; direct callers
+must enforce authorization and provider-specific risk checks themselves. The
+REST and unified-server JSON representations expose `execution_authorized`.
+Native audit schema 2 hashes and exports the authorization value. Historical
+schema-0 records remain verifiable with their original canonical representation
+and report authorization as `unknown`, never as authorized. When a legacy CSV
+is present, it is retained and the verified journal is exported to a separate
+`.v2.csv` file with explicit schema and authorization columns.
 
 ## Durable identity and unknown outcomes
 

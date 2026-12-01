@@ -226,6 +226,14 @@ std::string AuditLogger::sha256(const std::string& input) {
 }
 
 std::string AuditLogger::serializeRecord(const AuditRecord& record) const {
+    if (record.schema_version != AUDIT_RECORD_SCHEMA_LEGACY &&
+        record.schema_version != AUDIT_RECORD_SCHEMA_AUTHORIZATION) {
+        throw std::invalid_argument("Unsupported audit record schema");
+    }
+    if ((record.schema_version == AUDIT_RECORD_SCHEMA_LEGACY && record.execution_authorized != 0) ||
+        (record.schema_version == AUDIT_RECORD_SCHEMA_AUTHORIZATION && record.execution_authorized > 1)) {
+        throw std::invalid_argument("Invalid audit authorization evidence");
+    }
     const auto safe_text = [](const char* text, std::size_t size) {
         for (std::size_t i=0; i<strnlen(text,size); ++i) {
             const auto value=static_cast<unsigned char>(text[i]);
@@ -242,8 +250,12 @@ std::string AuditLogger::serializeRecord(const AuditRecord& record) const {
        << "final_value=" << std::setprecision(10) << record.final_value << '\x1f'
        << "confidence=" << std::setprecision(10) << record.confidence << '\x1f'
        << "models_agreed=" << record.models_agreed << '\x1f'
-       << "fallback_used=" << (record.fallback_used ? "1" : "0") << '\x1f'
-       << "reasoning=" << std::string(record.reasoning, strnlen(record.reasoning, sizeof(record.reasoning))) << '\x1f'
+       << "fallback_used=" << (record.fallback_used ? "1" : "0") << '\x1f';
+    if (record.schema_version == AUDIT_RECORD_SCHEMA_AUTHORIZATION) {
+        ss << "record_schema=2\x1f"
+           << "execution_authorized=" << static_cast<unsigned int>(record.execution_authorized) << '\x1f';
+    }
+    ss << "reasoning=" << std::string(record.reasoning, strnlen(record.reasoning, sizeof(record.reasoning))) << '\x1f'
        << "symbol=" << std::string(record.symbol, strnlen(record.symbol, sizeof(record.symbol))) << '\x1f'
        << "strategy_id=" << std::string(record.strategy_id, strnlen(record.strategy_id, sizeof(record.strategy_id))) << '\x1f'
        << "user_id=" << std::string(record.user_id, strnlen(record.user_id, sizeof(record.user_id))) << '\x1f'
@@ -297,6 +309,36 @@ std::string AuditLogger::statusToString(DecisionStatus status) const {
         case ERROR_NO_MODELS: return "ERROR_NO_MODELS";
         default: return "UNKNOWN";
     }
+}
+
+void AuditLogger::writeCsvRecord(const AuditRecord& record) {
+    std::ostringstream model_list;
+    model_list << "[";
+    for (size_t i = 0; i < 10; ++i) {
+        if (i > 0) model_list << ",";
+        model_list << record.contributing_models[i];
+    }
+    model_list << "]";
+
+    log_file << getTimestamp(record.timestamp_ns) << ","
+             << record.decision_id << ","
+             << statusToString(record.status) << ","
+             << record.final_value << ","
+             << record.confidence << ","
+             << record.models_agreed << ","
+             << (record.fallback_used ? "true" : "false") << ","
+             << csvEscape(record.reasoning) << ","
+             << csvEscape(model_list.str()) << ","
+             << csvEscape(record.symbol) << ","
+             << csvEscape(record.strategy_id) << ","
+             << csvEscape(record.user_id) << ","
+             << digestToHex(record.hash) << ","
+             << previousDigestToString(record) << ","
+             << static_cast<unsigned int>(record.schema_version) << ","
+             << (record.schema_version == AUDIT_RECORD_SCHEMA_LEGACY
+                     ? "unknown"
+                     : (record.execution_authorized == 1 ? "true" : "false"))
+             << "\n";
 }
 
 // Constructors & Destructors
@@ -359,15 +401,54 @@ bool AuditLogger::open(const std::string& filename) {
             if (status<DECISION_VALID || status>ERROR_NO_MODELS || raw[offsetof(AuditRecord,fallback_used)]>1 ||
                 !std::isfinite(record.final_value) || !std::isfinite(record.confidence) ||
                 record.decision_id!=audit_trail.size()+1) return fail();
+            if (record.schema_version == AUDIT_RECORD_SCHEMA_LEGACY) {
+                if (record.execution_authorized != 0 ||
+                    !std::all_of(std::begin(record._reserved_padding), std::end(record._reserved_padding),
+                                 [](std::uint8_t value) { return value == 0; })) return fail();
+            } else if (record.schema_version == AUDIT_RECORD_SCHEMA_AUTHORIZATION) {
+                if (record.execution_authorized > 1 ||
+                    ((record.status != DECISION_VALID || record.fallback_used) &&
+                     record.execution_authorized != 0) ||
+                    !std::all_of(std::begin(record._reserved_padding), std::end(record._reserved_padding),
+                                 [](std::uint8_t value) { return value == 0; })) return fail();
+            } else {
+                return fail();
+            }
             audit_trail.push_back(record);
         }
         if (!verifyIntegrity()) return fail();
         next_decision_id=audit_trail.size()+1;
         if (!audit_trail.empty()) copyBufferToBuffer(last_hash,audit_trail.back().hash);
     }
-    log_file.open(filename,std::ios::app);
+    constexpr char legacy_csv_header[] =
+        "timestamp,decision_id,status,final_value,confidence,models_agreed,fallback_used,reasoning,contributing_models,symbol,strategy_id,user_id,hash,prev_hash";
+    constexpr char current_csv_header[] =
+        "timestamp,decision_id,status,final_value,confidence,models_agreed,fallback_used,reasoning,contributing_models,symbol,strategy_id,user_id,hash,prev_hash,record_schema,execution_authorized";
+    std::string csv_path = filename;
+    if (std::filesystem::exists(filename) && std::filesystem::file_size(filename) > 0) {
+        std::ifstream existing_csv(filename);
+        std::string existing_header;
+        if (!existing_csv.is_open() || !std::getline(existing_csv, existing_header)) return fail();
+        if (existing_header == legacy_csv_header) {
+            csv_path = filename + ".v2.csv";
+        } else if (existing_header != current_csv_header) {
+            return fail();
+        }
+    }
+    if (std::filesystem::is_symlink(csv_path) ||
+        (std::filesystem::exists(csv_path) && !std::filesystem::is_regular_file(csv_path))) return fail();
+    log_file.open(csv_path, std::ios::trunc);
     if (!log_file.is_open()) return fail();
-    if (log_file.tellp()==0) log_file << "timestamp,decision_id,status,final_value,confidence,models_agreed,fallback_used,reasoning,contributing_models,symbol,strategy_id,user_id,hash,prev_hash\n";
+    log_file << current_csv_header << "\n";
+    for (const auto& record : audit_trail) writeCsvRecord(record);
+    log_file.flush();
+    if (!log_file) {
+        log_file.close();
+        return fail();
+    }
+    log_file.close();
+    log_file.open(csv_path, std::ios::app);
+    if (!log_file.is_open()) return fail();
     audit_fd_=fd;
     owned.fd=-1;
     return true;
@@ -392,7 +473,9 @@ void AuditLogger::logDecision(const Decision& decision,
     if (!std::isfinite(decision.final_value) || !std::isfinite(decision.confidence) ||
         decision.confidence < 0 || decision.confidence > 1 || decision.models_agreed < 0 ||
         decision.models_agreed > AILLE_MAX_MODELS || decision.num_contributing_models > 10 ||
-        decision.status < DECISION_VALID || decision.status > ERROR_NO_MODELS)
+        decision.status < DECISION_VALID || decision.status > ERROR_NO_MODELS ||
+        decision.execution_authorized > 1 ||
+        ((decision.status != DECISION_VALID || decision.fallback_used) && decision.execution_authorized != 0))
         throw std::invalid_argument("Invalid numeric audit evidence");
     if (audit_fd_ >= 0 && next_decision_id > (64*1024*1024-32)/sizeof(AuditRecord))
         throw std::runtime_error("Audit journal capacity reached; archive and rotate explicitly");
@@ -405,6 +488,8 @@ void AuditLogger::logDecision(const Decision& decision,
     record.confidence = decision.confidence;
     record.models_agreed = decision.models_agreed;
     record.fallback_used = decision.fallback_used;
+    record.schema_version = AUDIT_RECORD_SCHEMA_AUTHORIZATION;
+    record.execution_authorized = decision.execution_authorized;
     
     std::memset(record.reasoning, 0, sizeof(record.reasoning));
     std::memcpy(record.reasoning, decision.reasoning, std::min(strnlen(decision.reasoning, sizeof(decision.reasoning)), sizeof(record.reasoning) - 1));
@@ -434,30 +519,7 @@ void AuditLogger::logDecision(const Decision& decision,
     copyBufferToBuffer(last_hash, record.hash);
     
     if (log_file.is_open()) {
-        std::ostringstream model_list;
-        model_list << "[";
-        for (size_t i = 0; i < 10; i++) {
-            if (i > 0) {
-                model_list << ",";
-            }
-            model_list << record.contributing_models[i];
-        }
-        model_list << "]";
-
-        log_file << getTimestamp(record.timestamp_ns) << ","
-                << record.decision_id << ","
-                << statusToString(record.status) << ","
-                << record.final_value << ","
-                << record.confidence << ","
-                << record.models_agreed << ","
-                << (record.fallback_used ? "true" : "false") << ","
-                << csvEscape(record.reasoning) << ","
-                << csvEscape(model_list.str()) << ","
-                << csvEscape(record.symbol) << ","
-                << csvEscape(record.strategy_id) << ","
-                << csvEscape(record.user_id) << ","
-                << digestToHex(record.hash) << ","
-                << previousDigestToString(record) << "\n";
+        writeCsvRecord(record);
         
         log_file.flush();
         if (!log_file) throw std::runtime_error("Audit CSV export failed; journal is authoritative");
@@ -471,6 +533,12 @@ bool AuditLogger::verifyIntegrity() const {
     std::string expected_prev_hash = "0000000000000000";
 
     for (const auto& record : audit_trail) {
+        if ((record.schema_version == AUDIT_RECORD_SCHEMA_AUTHORIZATION &&
+             (record.execution_authorized > 1 ||
+              ((record.status != DECISION_VALID || record.fallback_used) && record.execution_authorized != 0))) ||
+            (record.schema_version == AUDIT_RECORD_SCHEMA_LEGACY && record.execution_authorized != 0)) {
+            return false;
+        }
         if (previousDigestToString(record) != expected_prev_hash) {
             return false;
         }
@@ -534,6 +602,11 @@ void AuditLogger::generateReport(const std::string& output_file,
                    << statusToString(record.status) << " | "
                    << "Value:" << record.final_value << " | "
                    << "Conf:" << record.confidence << " | "
+                   << "Execution authorized:"
+                   << (record.schema_version == AUDIT_RECORD_SCHEMA_LEGACY
+                           ? "unknown"
+                           : (record.execution_authorized == 1 ? "true" : "false"))
+                   << " | "
                    << record.reasoning << "\n";
         }
     }

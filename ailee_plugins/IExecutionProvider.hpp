@@ -10,7 +10,7 @@
  * paper-trading simulator, or downstream risk layer.
  *
  * Decision Routing pattern (implementors must follow):
- *   DECISION_VALID with execution_authorized=true → eligible for submitOrder()
+ *   DECISION_VALID, authorized, and not fallback_used → eligible for submitOrder()
  *   DECISION_VALID without authorization          → advisory only; do not trade
  *   FALLBACK_ACTIVATED      → do not trade; fallback is not authorization
  *   REJECTED_LOW_CONFIDENCE → cancelOrder() / do not trade
@@ -65,6 +65,11 @@ struct OrderRequest {
 ///   2. Submitting or cancelling the order via the broker API.
 ///   3. Returning a unique order identifier string, or empty string on error.
 ///
+/// `submitOrder()` is a low-level transport boundary. It receives no Decision
+/// and cannot verify governance authorization. Callers that invoke it directly
+/// own authorization and provider-specific risk checks. Use `routeDecision()`
+/// when the standard Decision authorization veto is required.
+///
 /// Thread safety: AILLE does not call execution providers concurrently on
 /// the same instance. Implementors need not synchronise submitOrder /
 /// cancelOrder internally unless they share state across instances.
@@ -75,13 +80,10 @@ public:
     /// Return the plugin's human-readable identifier (e.g. "alpaca", "ib").
     virtual std::string name() const = 0;
 
-    /// Submit an order derived from an AILLE Decision.
+    /// Submit a fully specified low-level order request.
     ///
-    /// Implementors should apply the Decision Routing pattern:
-    ///   - DECISION_VALID and execution_authorized: submit at full size
-    ///   - Missing authorization: do not trade; advisory validity is not permission
-    ///   - FALLBACK_ACTIVATED:    do not trade; require a new valid decision
-    ///   - REJECTED_*:            do not call submitOrder; call cancelOrder
+    /// This entry point has no Decision or governance token. Direct invocation
+    /// is caller-managed execution, not governance-enforced Decision routing.
     ///
     /// @param request  Fully-specified order (see OrderRequest).
     /// @return         Broker-assigned order ID, or empty string on failure.
@@ -95,9 +97,8 @@ public:
 
     /// Convenience helper: route a Decision through the standard pattern.
     ///
-    /// This default implementation encodes the Decision Routing pattern so
-    /// that simple plugins can call routeDecision() without reimplementing
-    /// the switch logic. Override if the broker requires custom routing.
+    /// This default implementation checks status, authorization and numeric
+    /// bounds before constructing an order. Overrides must preserve the veto.
     ///
     /// @param decision  Validated AILLE Decision.
     /// @param symbol    Ticker to trade.
@@ -108,7 +109,8 @@ public:
                                       float base_qty) {
         // A fallback/unknown result is not execution authorization. Zero
         // direction is a no-op, never an implicit instruction to liquidate.
-        if (decision.status != DECISION_VALID || decision.execution_authorized != 1 ||
+        if (decision.status != DECISION_VALID || decision.fallback_used ||
+            decision.execution_authorized != 1 ||
             !std::isfinite(decision.final_value) ||
             decision.final_value == 0.0f || std::abs(decision.final_value) > 1.0f ||
             !std::isfinite(decision.confidence) || decision.confidence <= 0.0f || decision.confidence > 1.0f ||

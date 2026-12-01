@@ -138,6 +138,10 @@ curl http://localhost:8080/api/info
 - `confidence` (float, required): Confidence score (0.0-1.0)
 - `model_id` (int, optional): Model identifier (default: 0)
 
+The REST request does not accept governance authorization from the caller.
+This endpoint returns an advisory decision with `execution_authorized: false`;
+it does not authorize or submit orders.
+
 **Response:**
 ```json
 {
@@ -146,6 +150,7 @@ curl http://localhost:8080/api/info
   "confidence": 0.785,
   "models_agreed": 2,
   "fallback_used": false,
+  "execution_authorized": false,
   "timestamp_ns": 1234567890123456789,
   "reasoning": "Consensus: 2 models",
   "contributing_models": [0, 1]
@@ -163,6 +168,7 @@ curl http://localhost:8080/api/info
 - `confidence`: Overall confidence score
 - `models_agreed`: Number of models that agreed
 - `fallback_used`: Whether fallback was triggered
+- `execution_authorized`: Explicit authorization bit; false for this advisory-only endpoint
 - `timestamp_ns`: Nanosecond timestamp
 - `reasoning`: Human-readable explanation
 - `contributing_models`: IDs of models that contributed
@@ -214,12 +220,14 @@ signals = [
 response = requests.post(url, json=signals)
 decision = response.json()
 
-# Process decision
-if decision["status"] == "valid":
-    print(f"Execute trade: {decision['final_value']}")
+# Process advisory/decision
+if (decision["status"] == "valid"
+        and decision["execution_authorized"] is True
+        and decision["fallback_used"] is False):
+    print("Eligible for separate provider authorization and risk checks")
     print(f"Confidence: {decision['confidence']}")
 else:
-    print(f"Decision rejected: {decision['reasoning']}")
+    print(f"Advisory only or rejected: {decision['reasoning']}")
 ```
 
 ### JavaScript (Node.js)
@@ -241,11 +249,12 @@ const signals = [
 axios.post(url, signals)
     .then(response => {
         const decision = response.data;
-        if (decision.status === 'valid') {
-            console.log(`Execute trade: ${decision.final_value}`);
+        if (decision.status === 'valid' && decision.execution_authorized === true &&
+            decision.fallback_used === false) {
+            console.log('Eligible for separate provider authorization and risk checks');
             console.log(`Confidence: ${decision.confidence}`);
         } else {
-            console.log(`Decision rejected: ${decision.reasoning}`);
+            console.log(`Advisory only or rejected: ${decision.reasoning}`);
         }
     })
     .catch(error => {

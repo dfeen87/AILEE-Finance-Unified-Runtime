@@ -46,6 +46,7 @@ struct Decision {
     float confidence;                    // Aggregate confidence across agreeing models
     int models_agreed;                   // Count of directionally agreeing models
     bool fallback_used;                  // True if the fallback mechanism triggered
+    std::uint8_t execution_authorized;   // 1 only for explicitly authorized decisions
     uint64_t timestamp_ns;              // Decision timestamp (nanoseconds since epoch)
     std::vector<int> contributing_models; // IDs of models that contributed
     std::string reasoning;               // Human-readable explanation
@@ -127,7 +128,7 @@ for (auto& sig : fundamental.getSignals()) signals.push_back(sig);
 for (auto& sig : technical.getSignals())   signals.push_back(sig);
 for (auto& sig : sentiment.getSignals())   signals.push_back(sig);
 
-AILLE::Decision decision = engine.makeDecision(signals);
+AILLE::Decision decision = engine.makeDecision(signals.data(), signals.size());
 ```
 
 ---
@@ -149,6 +150,12 @@ public:
 
 ```cpp
 void execute(const AILLE::Decision& decision) {
+    if (decision.execution_authorized != 1 || decision.fallback_used) {
+        // A valid advisory is not execution permission.
+        logSkip(decision.reasoning);
+        return;
+    }
+
     switch (decision.status) {
         case AILLE::DECISION_VALID:
             // Application hook: apply sizing, account and broker admission checks.
@@ -177,10 +184,18 @@ void execute(const AILLE::Decision& decision) {
 ### Constraints
 
 - Execution plugins must **not** modify the `Decision` object.
+- Route only when `status == DECISION_VALID` and
+  `execution_authorized == 1`. Status alone is advisory and never grants
+  execution permission. Missing or unknown authorization values fail closed.
 - `decision.final_value` reflects the consensus-smoothed position direction after `tanh` normalisation. It is not a raw monetary amount; scaling to position size is the execution plugin's responsibility.
 - Fallback, rejected and invalid decisions must not submit orders. Passive
   warning alerts may still describe them. A valid status is a prerequisite;
   the execution provider must also enforce its own bounded request contract.
+- `IExecutionProvider::submitOrder(OrderRequest)` is a low-level transport
+  method and has no `Decision` to validate. Direct callers are responsible for
+  authorization; use `routeDecision()` to apply the standard authorization
+  veto. Neither entry point replaces provider-specific risk, sizing, and
+  account controls.
 
 ---
 
@@ -353,7 +368,8 @@ The default `routeDecision()` applies the standard pattern:
 
 | Status                    | Action                              |
 |---------------------------|-------------------------------------|
-| `DECISION_VALID`          | Validate finite nonzero direction, confidence and size; submit only if the provider accepts the constructed request |
+| `DECISION_VALID` and `execution_authorized == 1` | Validate finite nonzero direction, confidence and size; submit only if the provider accepts the constructed request |
+| `DECISION_VALID` without authorization | Advisory only; no order placed |
 | `FALLBACK_ACTIVATED`      | No order placed; fallback is not authorization |
 | `REJECTED_LOW_CONFIDENCE` | No order placed                     |
 | `REJECTED_NO_CONSENSUS`   | No order placed                     |

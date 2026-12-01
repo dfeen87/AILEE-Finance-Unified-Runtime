@@ -55,7 +55,7 @@ if(AILLE_BUILD_TESTS)
     add_executable(trust_boundary_hardening tests/trust_boundary_hardening.cpp src/ailee_finance_governor.cpp)
     target_include_directories(trust_boundary_hardening PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_libraries(trust_boundary_hardening PRIVATE AILLE::aille)
-    foreach(case engine_config engine_fallback engine_reconfigure sell_governor unified_evidence bound_governance native_governance unified_replay durable_audit canonical_math)
+    foreach(case engine_config engine_fallback engine_reconfigure sell_governor unified_evidence bound_governance concurrent_governance native_governance unified_replay durable_audit canonical_math)
         add_test(NAME trust_${case} COMMAND trust_boundary_hardening ${case})
     endforeach()
 

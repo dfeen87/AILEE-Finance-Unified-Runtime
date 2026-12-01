@@ -90,6 +90,7 @@ std::string decision_to_json(const AILLE::Decision& d) {
     oss << "\"status\":" << d.status << ",";
     oss << "\"final_value\":" << d.final_value << ",";
     oss << "\"confidence\":" << d.confidence << ",";
+    oss << "\"execution_authorized\":" << (d.execution_authorized == 1 ? "true" : "false") << ",";
     oss << "\"fallback_used\":" << (d.fallback_used ? "true" : "false") << ",";
     oss << "\"num_contributing_models\":" << d.num_contributing_models << ",";
     oss << "\"models_agreed\":" << d.models_agreed << ",";

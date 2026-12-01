@@ -34,7 +34,8 @@ int main(int argc,char** argv) {
     if(mode.rfind("route-",0)==0) {
         AILLE::Decision decision; decision.status=AILLE::DECISION_VALID; decision.final_value=.1f; decision.confidence=.9f;
         if(mode=="route-fallback") decision.status=AILLE::FALLBACK_ACTIVATED;
-        if(mode=="route-authorized") decision.execution_authorized=true;
+        if(mode=="route-valid-fallback") decision.fallback_used=true;
+        if(mode=="route-authorized" || mode=="route-valid-fallback") decision.execution_authorized=true;
         if(mode=="route-unknown") decision.execution_authorized=2;
         if(mode=="route-zero") decision.final_value=0;
         if(mode=="route-nan") decision.confidence=std::numeric_limits<float>::quiet_NaN();

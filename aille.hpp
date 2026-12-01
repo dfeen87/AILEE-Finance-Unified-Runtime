@@ -15,12 +15,14 @@
 #include <cmath>
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <chrono>
 #include <fstream>
 #include <sstream>
 #include <iomanip>
 #include <ctime>
+#include <limits>
 #include <mutex>
 #include <stdexcept>
 #include <cstring>
@@ -107,9 +109,24 @@ struct SafeBaselineContainer;
 struct AssetAllocations;
 
 // ============================================================================
-// LAYER 14 — DETERMINISTIC META-GOVERNANCE LOCK FORWARD DECLARATIONS
+// LAYER 14 — DECISION-SCOPED META-GOVERNANCE AUTHORIZATION
 // ============================================================================
-struct MetaGovernanceState;
+struct alignas(64) MetaGovernanceState {
+    double final_portfolio_risk{};
+    double final_residual_sum{};
+    std::uint8_t final_stress_level{};
+    std::uint8_t execution_ready{};
+    std::uint8_t authorization_padding[6]{};
+    // Must match the exact next unified-runtime cycle; not producer authentication.
+    std::uint64_t authorization_cycle_id{};
+    std::uint8_t reserved[32]{};
+};
+static_assert(sizeof(MetaGovernanceState) == 64, "MetaGovernanceState must be exactly 64 bytes");
+static_assert(offsetof(MetaGovernanceState, final_stress_level) == 16 &&
+              offsetof(MetaGovernanceState, execution_ready) == 17 &&
+              offsetof(MetaGovernanceState, authorization_cycle_id) == 24,
+              "MetaGovernanceState authorization must use reserved layout space");
+
 struct MetaGovernanceTraceStep;
 struct MetaGovernanceTraceSteps;
 
@@ -268,6 +285,9 @@ struct Decision {
     const char* getReasoningString() const { return reasoning; }
 };
 
+constexpr std::uint8_t AUDIT_RECORD_SCHEMA_LEGACY = 0;
+constexpr std::uint8_t AUDIT_RECORD_SCHEMA_AUTHORIZATION = 2;
+
 #pragma pack(push, 1)
 struct AuditRecord {
     uint64_t timestamp_ns;        // 8
@@ -286,12 +306,15 @@ struct AuditRecord {
     char user_id[16];             // 16 -> 184 bytes
 
     std::uint8_t prev_hash[32];   // 32 -> 216 bytes
-    std::uint8_t _reserved_padding[8]; // 8 -> 224 bytes
+    std::uint8_t schema_version;  // 2: authorization-bearing schema; 0: historical unknown
+    std::uint8_t execution_authorized; // 0/1 for schema 2; unknown for schema 0
+    std::uint8_t _reserved_padding[6];
     std::uint8_t hash[32];        // 32 -> 256 bytes
 
     AuditRecord() : timestamp_ns(0), decision_id(0), status(DECISION_VALID),
                    final_value(0.0f), confidence(0.0f), models_agreed(0),
-                   fallback_used(false) {
+                   fallback_used(false), schema_version(AUDIT_RECORD_SCHEMA_AUTHORIZATION),
+                   execution_authorized(0) {
         std::memset(_pad1, 0, sizeof(_pad1));
         std::memset(reasoning, 0, sizeof(reasoning));
         std::memset(contributing_models, 0, sizeof(contributing_models));
@@ -305,6 +328,10 @@ struct AuditRecord {
 };
 #pragma pack(pop)
 static_assert(sizeof(AuditRecord) == 256, "AuditRecord must be exactly 256 bytes");
+static_assert(offsetof(AuditRecord, schema_version) == 216 &&
+              offsetof(AuditRecord, execution_authorized) == 217 &&
+              offsetof(AuditRecord, hash) == 224,
+              "Audit authorization must preserve the fixed journal record layout");
 
 struct alignas(64) SignalSoA {
     float values[AILLE_MAX_MODELS];
@@ -757,12 +784,13 @@ private:
     UnifiedRuntimeAdvisory* unified_advisory_ = nullptr;
     const UnifiedRuntimeConfig* unified_config_ = nullptr;
     bool unifiedExecutionPermitted() const noexcept;
+    void evaluate_unified_runtime_unlocked(const MetaGovernanceState* meta_state);
+    void evaluate_unified_advisories_unlocked(const MetaGovernanceState* meta_state) noexcept;
 
     const StressOverrideRules* stress_rules_ = nullptr;
     const StressPortfolioState* stress_state_ = nullptr;
     const SafeBaselineContainer* stress_baselines_ = nullptr;
     StressTraceSteps* stress_trace_ = nullptr;
-    const MetaGovernanceState* meta_state_ = nullptr;
     bool normal_safety_failed_ = false;
 
 public:
@@ -827,11 +855,11 @@ public:
     void set_unified_runtime_metrics(UnifiedRuntimeMetrics* metrics) { unified_metrics_ = metrics; }
     void set_unified_runtime_advisory(UnifiedRuntimeAdvisory* advisory) { unified_advisory_ = advisory; }
     void set_unified_runtime_config(const UnifiedRuntimeConfig* cfg) { unified_config_ = cfg; }
-    // The raw binding is consumed once; callers must serialize rebinding with decisions.
-    void set_meta_governance_state(const MetaGovernanceState* state) {
-        meta_state_ = state;
-    }
     void evaluate_unified_runtime();
+
+    // A snapshot hint for the next cycle. Another evaluation may consume it first;
+    // in that case a subsequently submitted state fails closed as stale.
+    [[nodiscard]] std::uint64_t nextGovernanceCycleId() const noexcept;
 
     void set_macro_state(const MacroSignalState* s) noexcept { macro_state_ = s; }
     void set_macro_advisory(MacroSignalAdvisory* a) noexcept { macro_advisory_ = a; }
@@ -848,31 +876,27 @@ public:
     void set_normal_safety_failed(bool f) noexcept { normal_safety_failed_ = f; }
 
     void evaluate_unified_advisories() noexcept {
-        evaluate_btc_advisory();
-        evaluate_eth_advisory();
-        evaluate_oil_advisory();
-        evaluate_gold_advisory();
-        evaluate_silver_advisory();
-        evaluate_copper_advisory();
-        evaluate_natgas_advisory();
-        evaluate_platinum_advisory();
-        evaluate_forex_usd_advisory();
-        evaluate_volume_advisory();
-        evaluate_anomaly_advisory();
-        evaluate_wnfs_advisory();
-        evaluate_macro_advisory();
-        evaluate_stabilizer_advisory();
-        evaluate_unified_runtime();
+        std::lock_guard<std::mutex> lock(engine_mtx_);
+        evaluate_unified_advisories_unlocked(nullptr);
     }
 
     [[nodiscard]] Decision makeDecision(const ModelSignal* model_signals, size_t count) {
+        return makeDecision(model_signals, count, MetaGovernanceState{});
+    }
+
+    [[nodiscard]] Decision makeDecision(
+        const ModelSignal* model_signals,
+        size_t count,
+        MetaGovernanceState governance_state
+    ) {
         Decision decision;
         decision.timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::high_resolution_clock::now().time_since_epoch()
         ).count();
         decision.num_contributing_models = 0;
 
-        evaluate_unified_advisories();
+        std::lock_guard<std::mutex> lock(engine_mtx_);
+        evaluate_unified_advisories_unlocked(&governance_state);
 
         // Top-level fail-closed safety lock evaluation (Safety precedence)
         if (safety_state_ && (safety_state_->kill_switch || safety_state_->hardware_fault)) {
@@ -884,8 +908,6 @@ public:
             decision.setReasoning(safety_state_->hardware_fault ? "Hardware fault detected - fallback to zero" : "Kill switch engaged - fallback to zero");
             return decision;
         }
-
-        std::lock_guard<std::mutex> lock(engine_mtx_);
 
         if (!validateConfig(config, decision)) {
             decision.num_contributing_models = 0;
@@ -1109,6 +1131,7 @@ private:
     std::string getTimestamp(uint64_t ns) const;
     std::string csvEscape(const std::string& value) const;
     std::string statusToString(DecisionStatus status) const;
+    void writeCsvRecord(const AuditRecord& record);
 
 public:
     AuditLogger();
