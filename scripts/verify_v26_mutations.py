@@ -109,7 +109,12 @@ def main():
                 for case in failures:
                     failure = case.find("failure")
                     message = (failure.get("message", "") + "\n" + (failure.text or ""))
-                    if "AssertionError" not in message and "DID NOT RAISE" not in message:
+                    assertion_failure = (
+                        failure.get("message", "").startswith("assert ") or
+                        "AssertionError" in failure.get("type", "") or
+                        "AssertionError" in message or "DID NOT RAISE" in message
+                    )
+                    if not assertion_failure:
                         raise RuntimeError(f"{name}: non-assertion failure:\n{message}")
                 killed.append(name)
                 print(f"KILLED {name} ({len(failures)}/{len(cases)} selected cases failed)", flush=True)
