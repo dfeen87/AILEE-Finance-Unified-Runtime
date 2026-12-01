@@ -12,7 +12,7 @@
  * 
  * AILLE::AILLEEngine engine;
  * AILLE::RestAPIServer server(engine, 8080);
- * server.start(); // Starts server on 127.0.0.1:8080 (localhost only; use "0.0.0.0" to bind to all interfaces)
+ * server.start(); // Binds to 127.0.0.1; external exposure requires operator-managed controls.
  * 
  * NOTE: This requires cpp-httplib (single-header library)
  * Download from: https://github.com/yhirose/cpp-httplib
@@ -31,7 +31,11 @@
 #include <mutex>
 #include <chrono>
 #include <cctype>
+#include <charconv>
+#include <cmath>
 #include <cstdio>
+#include <limits>
+#include <system_error>
 #include <vector>
 
 // Forward declaration - httplib will be included separately
@@ -52,6 +56,7 @@ public:
         json << "  \"confidence\": " << decision.confidence << ",\n";
         json << "  \"models_agreed\": " << decision.models_agreed << ",\n";
         json << "  \"fallback_used\": " << (decision.fallback_used ? "true" : "false") << ",\n";
+        json << "  \"execution_authorized\": " << (decision.execution_authorized == 1 ? "true" : "false") << ",\n";
         json << "  \"timestamp_ns\": " << decision.timestamp_ns << ",\n";
         json << "  \"reasoning\": \"" << escapeJSON(decision.reasoning) << "\",\n";
 
@@ -129,104 +134,254 @@ private:
 // Simple JSON parser for input
 class SimpleJSONParser {
 public:
+    static constexpr size_t MAX_REQUEST_BYTES = 64 * 1024;
+    static constexpr size_t MAX_SIGNALS = AILLE_MAX_MODELS;
+
     static bool parseModelSignals(const std::string& json, std::vector<ModelSignal>& signals) {
-        // Simple parser - expects array of objects with value, confidence, model_id
-        // Format: [{"value": 0.5, "confidence": 0.8, "model_id": 0}, ...]
-        
         signals.clear();
-        
-        // Find the array brackets
-        size_t start = json.find('[');
-        size_t end = json.rfind(']');
-        if (start == std::string::npos || end == std::string::npos) {
-            return false;
-        }
-        
-        std::string content = json.substr(start + 1, end - start - 1);
-        
-        // Parse each object
-        size_t pos = 0;
-        static constexpr size_t MAX_PARSED_SIGNALS = 100;
-        while (pos < content.length()) {
-            // Find next object
-            size_t objStart = content.find('{', pos);
-            if (objStart == std::string::npos) break;
-            
-            size_t objEnd = content.find('}', objStart);
-            if (objEnd == std::string::npos) break;
-            
-            std::string obj = content.substr(objStart, objEnd - objStart + 1);
-            
-            // Extract value, confidence, model_id
-            float value = 0.0f;
-            float confidence = 0.0f;
-            int model_id = 0;
-            
-            if (!extractFloat(obj, "value", value)) return false;
-            if (!extractFloat(obj, "confidence", confidence)) return false;
-            extractInt(obj, "model_id", model_id); // Optional
-            
-            signals.push_back(ModelSignal(value, confidence, model_id));
-            
-            if (signals.size() >= MAX_PARSED_SIGNALS) break;
-            pos = objEnd + 1;
-        }
-        
-        return !signals.empty();
+        if (json.size() > MAX_REQUEST_BYTES) return false;
+
+        Parser parser(json);
+        std::vector<ModelSignal> parsed;
+        if (!parser.parse(parsed) || parsed.empty()) return false;
+        signals.swap(parsed);
+        return true;
     }
 
 private:
-    static bool extractFloat(const std::string& obj, const std::string& key, float& value) {
-        std::string searchKey = "\"" + key + "\"";
-        size_t keyPos = obj.find(searchKey);
-        if (keyPos == std::string::npos) return false;
-        
-        size_t colonPos = obj.find(':', keyPos);
-        if (colonPos == std::string::npos) return false;
-        
-        size_t valueStart = colonPos + 1;
-        while (valueStart < obj.length() && std::isspace(static_cast<unsigned char>(obj[valueStart]))) valueStart++;
-        
-        size_t valueEnd = valueStart;
-        while (valueEnd < obj.length() && 
-               (std::isdigit(static_cast<unsigned char>(obj[valueEnd])) || obj[valueEnd] == '.' || 
-                obj[valueEnd] == '-' || obj[valueEnd] == '+' || obj[valueEnd] == 'e' || obj[valueEnd] == 'E')) {
-            valueEnd++;
+    class Parser {
+    public:
+        explicit Parser(const std::string& input) : input_(input) {}
+
+        bool parse(std::vector<ModelSignal>& signals) {
+            skipWhitespace();
+            if (!consume('[')) return false;
+            skipWhitespace();
+            if (consume(']')) {
+                skipWhitespace();
+                return position_ == input_.size();
+            }
+
+            while (true) {
+                if (signals.size() == MAX_SIGNALS) return false;
+                ModelSignal signal{};
+                if (!parseSignal(signal)) return false;
+                signals.push_back(signal);
+                skipWhitespace();
+                if (consume(']')) break;
+                if (!consume(',')) return false;
+                skipWhitespace();
+            }
+
+            skipWhitespace();
+            return position_ == input_.size();
         }
-        
-        std::string valueStr = obj.substr(valueStart, valueEnd - valueStart);
-        try {
-            value = std::stof(valueStr);
+
+    private:
+        const std::string& input_;
+        size_t position_ = 0;
+
+        bool parseSignal(ModelSignal& signal) {
+            if (!consume('{')) return false;
+            skipWhitespace();
+
+            double value = 0.0;
+            double confidence = 0.0;
+            int model_id = 0;
+            bool have_value = false;
+            bool have_confidence = false;
+            bool have_model_id = false;
+
+            while (true) {
+                std::string key;
+                if (!parseString(key)) return false;
+                skipWhitespace();
+                if (!consume(':')) return false;
+                skipWhitespace();
+
+                if (key == "value") {
+                    if (have_value || !parseNumber(value, false, nullptr)) return false;
+                    have_value = true;
+                } else if (key == "confidence") {
+                    if (have_confidence || !parseNumber(confidence, false, nullptr)) return false;
+                    have_confidence = true;
+                } else if (key == "model_id") {
+                    double parsed_id = 0.0;
+                    if (have_model_id || !parseNumber(parsed_id, true, &model_id)) return false;
+                    have_model_id = true;
+                } else {
+                    return false;
+                }
+
+                skipWhitespace();
+                if (consume('}')) break;
+                if (!consume(',')) return false;
+                skipWhitespace();
+            }
+
+            if (!have_value || !have_confidence ||
+                value < -static_cast<double>(AILLE_MAX_SIGNAL_VALUE) ||
+                value > static_cast<double>(AILLE_MAX_SIGNAL_VALUE) ||
+                confidence < 0.0 || confidence > 1.0) {
+                return false;
+            }
+
+            signal = ModelSignal(static_cast<float>(value),
+                                 static_cast<float>(confidence), model_id);
             return true;
-        } catch (...) {
+        }
+
+        bool parseNumber(double& value, bool integer_only, int* integer_value) {
+            const size_t start = position_;
+            consume('-');
+            if (position_ == input_.size()) return false;
+
+            if (input_[position_] == '0') {
+                ++position_;
+                if (position_ < input_.size() && isDigit(input_[position_])) return false;
+            } else {
+                if (input_[position_] < '1' || input_[position_] > '9') return false;
+                while (position_ < input_.size() && isDigit(input_[position_])) ++position_;
+            }
+
+            if (!integer_only && consume('.')) {
+                const size_t fraction_start = position_;
+                while (position_ < input_.size() && isDigit(input_[position_])) ++position_;
+                if (fraction_start == position_) return false;
+            } else if (integer_only && position_ < input_.size() &&
+                       (input_[position_] == '.' || input_[position_] == 'e' ||
+                        input_[position_] == 'E')) {
+                return false;
+            }
+
+            if (!integer_only && position_ < input_.size() &&
+                (input_[position_] == 'e' || input_[position_] == 'E')) {
+                ++position_;
+                if (position_ < input_.size() &&
+                    (input_[position_] == '+' || input_[position_] == '-')) {
+                    ++position_;
+                }
+                const size_t exponent_start = position_;
+                while (position_ < input_.size() && isDigit(input_[position_])) ++position_;
+                if (exponent_start == position_) return false;
+            }
+
+            const char* first = input_.data() + start;
+            const char* last = input_.data() + position_;
+            const auto parsed = std::from_chars(first, last, value, std::chars_format::general);
+            if (parsed.ec != std::errc{} || parsed.ptr != last || !std::isfinite(value)) {
+                return false;
+            }
+            if (integer_only) {
+                int parsed_integer = 0;
+                const auto integer_result = std::from_chars(first, last, parsed_integer);
+                if (integer_result.ec != std::errc{} || integer_result.ptr != last) return false;
+                *integer_value = parsed_integer;
+                value = static_cast<double>(parsed_integer);
+            }
+            return true;
+        }
+
+        bool parseString(std::string& value) {
+            if (!consume('"')) return false;
+            while (position_ < input_.size()) {
+                const unsigned char current =
+                    static_cast<unsigned char>(input_[position_++]);
+                if (current == '"') return true;
+                if (current < 0x20) return false;
+                if (current != '\\') {
+                    value.push_back(static_cast<char>(current));
+                    continue;
+                }
+                if (position_ == input_.size()) return false;
+
+                const char escape = input_[position_++];
+                switch (escape) {
+                    case '"': value.push_back('"'); break;
+                    case '\\': value.push_back('\\'); break;
+                    case '/': value.push_back('/'); break;
+                    case 'b': value.push_back('\b'); break;
+                    case 'f': value.push_back('\f'); break;
+                    case 'n': value.push_back('\n'); break;
+                    case 'r': value.push_back('\r'); break;
+                    case 't': value.push_back('\t'); break;
+                    case 'u': {
+                        uint32_t codepoint = 0;
+                        if (!parseHexQuad(codepoint)) return false;
+                        if (codepoint >= 0xd800 && codepoint <= 0xdbff) {
+                            if (position_ + 2 > input_.size() ||
+                                input_[position_] != '\\' ||
+                                input_[position_ + 1] != 'u') return false;
+                            position_ += 2;
+                            uint32_t low_surrogate = 0;
+                            if (!parseHexQuad(low_surrogate) ||
+                                low_surrogate < 0xdc00 || low_surrogate > 0xdfff) return false;
+                            codepoint = 0x10000 + ((codepoint - 0xd800) << 10) +
+                                        (low_surrogate - 0xdc00);
+                        } else if (codepoint >= 0xdc00 && codepoint <= 0xdfff) {
+                            return false;
+                        }
+                        appendUtf8(value, codepoint);
+                        break;
+                    }
+                    default: return false;
+                }
+            }
             return false;
         }
-    }
-    
-    static bool extractInt(const std::string& obj, const std::string& key, int& value) {
-        std::string searchKey = "\"" + key + "\"";
-        size_t keyPos = obj.find(searchKey);
-        if (keyPos == std::string::npos) return false;
-        
-        size_t colonPos = obj.find(':', keyPos);
-        if (colonPos == std::string::npos) return false;
-        
-        size_t valueStart = colonPos + 1;
-        while (valueStart < obj.length() && std::isspace(static_cast<unsigned char>(obj[valueStart]))) valueStart++;
-        
-        size_t valueEnd = valueStart;
-        while (valueEnd < obj.length() && (std::isdigit(static_cast<unsigned char>(obj[valueEnd])) || obj[valueEnd] == '-')) {
-            valueEnd++;
-        }
-        
-        std::string valueStr = obj.substr(valueStart, valueEnd - valueStart);
-        try {
-            value = std::stoi(valueStr);
+
+        bool parseHexQuad(uint32_t& value) {
+            if (input_.size() - position_ < 4) return false;
+            value = 0;
+            for (int digit = 0; digit < 4; ++digit) {
+                const char character = input_[position_++];
+                value <<= 4;
+                if (character >= '0' && character <= '9') value |= character - '0';
+                else if (character >= 'a' && character <= 'f') value |= character - 'a' + 10;
+                else if (character >= 'A' && character <= 'F') value |= character - 'A' + 10;
+                else return false;
+            }
             return true;
-        } catch (...) {
+        }
+
+        static void appendUtf8(std::string& output, uint32_t codepoint) {
+            if (codepoint <= 0x7f) {
+                output.push_back(static_cast<char>(codepoint));
+            } else if (codepoint <= 0x7ff) {
+                output.push_back(static_cast<char>(0xc0 | (codepoint >> 6)));
+                output.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+            } else if (codepoint <= 0xffff) {
+                output.push_back(static_cast<char>(0xe0 | (codepoint >> 12)));
+                output.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+                output.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+            } else {
+                output.push_back(static_cast<char>(0xf0 | (codepoint >> 18)));
+                output.push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3f)));
+                output.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+                output.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+            }
+        }
+
+        static bool isDigit(char character) {
+            return character >= '0' && character <= '9';
+        }
+
+        void skipWhitespace() {
+            while (position_ < input_.size() &&
+                   (input_[position_] == ' ' || input_[position_] == '\t' ||
+                    input_[position_] == '\n' || input_[position_] == '\r')) {
+                ++position_;
+            }
+        }
+
+        bool consume(char expected) {
+            if (position_ < input_.size() && input_[position_] == expected) {
+                ++position_;
+                return true;
+            }
             return false;
         }
-    }
+    };
 };
 
 // REST API Server class

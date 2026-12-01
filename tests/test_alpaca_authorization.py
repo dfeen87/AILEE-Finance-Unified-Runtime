@@ -137,18 +137,30 @@ def test_lockout_preserves_risk_reduction(authorization_driver, action):
         assert len(requests) == (0 if action == "submit" else 1)
 
 
-@pytest.mark.parametrize("path", ["direct", "env", "registry"])
-def test_local_paper_compatible_through_all_factories(authorization_driver, path):
+@pytest.mark.parametrize("path", ["direct", "env"])
+def test_local_paper_compatible_through_explicitly_unprotected_factories(authorization_driver, path):
     with adapter() as (url, requests):
         assert run(authorization_driver, url, "submit", path=path) == SUCCESS["submit"]
         assert len(requests) == 1
+
+
+def test_registry_factory_blocks_unsupported_drawdown_guard(authorization_driver):
+    with adapter() as (url, requests):
+        assert run(authorization_driver, url, "submit", path="registry") == ""
+        assert requests == []
+
+
+def test_positive_drawdown_threshold_blocks_non_mock_submission(authorization_driver):
+    with adapter() as (url, requests):
+        assert run(authorization_driver, url, "submit", state="drawdown") == ""
+        assert requests == []
 
 
 @pytest.mark.parametrize("args,exit_code,network", [
     (["--mode=live", "--no-mock", "--enable-auto-execute"], 1, False),
     (["--mode=live", "--confirm-live", "--no-mock"], 0, True),
     (["--mode=paper", "--no-mock"], 0, True),
-    (["--mode=paper", "--no-mock", "--enable-auto-execute"], 0, True),
+    (["--mode=paper", "--no-mock", "--enable-auto-execute"], 1, False),
     (["--mode=live", "--confirm-live", "--enable-auto-execute"], 0, False),
 ])
 def test_actual_cli_authorization_and_dry_run(authorization_driver, tmp_path, args, exit_code, network):

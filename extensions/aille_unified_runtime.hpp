@@ -58,7 +58,7 @@ struct alignas(64) UnifiedRuntimeState final {
         : cycle_sequence_id(0), timestamp_ns(0), aggregate_risk_score(0.0f),
           systemic_stability_index(1.0f), active_layer_mask(0x3FFFF),
           system_status(UNIFIED_STATUS_NOMINAL), resiliency_mode(UNIFIED_RESILIENCY_STANDARD),
-          execution_ready(1), fault_escalated(0), _padding{} {}
+          execution_ready(0), fault_escalated(0), _padding{} {}
 };
 static_assert(sizeof(UnifiedRuntimeState) == 64, "UnifiedRuntimeState must be exactly 64 bytes");
 
@@ -110,7 +110,7 @@ struct alignas(64) UnifiedRuntimeAdvisory final {
     constexpr UnifiedRuntimeAdvisory()
         : system_confidence(1.0f), recommended_execution_scale(1.0f),
           resilience_factor(1.0f), system_status(UNIFIED_STATUS_NOMINAL),
-          execution_permitted(1), hft_freeze_active(0), _padding{} {}
+          execution_permitted(0), hft_freeze_active(0), _padding{} {}
 };
 static_assert(sizeof(UnifiedRuntimeAdvisory) == 64, "UnifiedRuntimeAdvisory must be exactly 64 bytes");
 

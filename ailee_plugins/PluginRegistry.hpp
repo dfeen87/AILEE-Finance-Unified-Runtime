@@ -22,7 +22,9 @@
  *
  * Design notes:
  *   - No global mutable state outside the singleton instance.
- *   - All public methods are guarded by a single std::mutex.
+ * - Registry maps are guarded by a std::mutex.
+ * - A factory runs only after the registry lock is released; calls to each
+ *   registered factory are serialized by its own recursive mutex.
  *   - Factories return std::unique_ptr; the registry retains no ownership
  *     of the constructed plugins.
  */
@@ -36,6 +38,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include "IMarketDataSource.hpp"
 #include "IExecutionProvider.hpp"
@@ -61,6 +64,14 @@ using TradingAlertFactory  = std::function<std::unique_ptr<ITradingAlertAdapter>
 /// Thread-safe singleton registry. All registered plugin names must be unique
 /// within each category.
 class PluginRegistry {
+    template <typename Factory>
+    struct FactoryEntry {
+        explicit FactoryEntry(Factory value) : factory(std::move(value)) {}
+
+        Factory factory;
+        std::recursive_mutex invocation_mutex;
+    };
+
 public:
     /// Access the singleton instance.
     static PluginRegistry& instance() {
@@ -74,52 +85,40 @@ public:
     ///
     /// @param name     Unique plugin name (e.g. "yahoo", "alpaca").
     /// @param factory  Callable returning std::unique_ptr<IMarketDataSource>.
-    /// @throws std::invalid_argument if @p name is already registered.
+    /// @throws std::invalid_argument if @p name is already registered or the
+    ///         factory is empty.
     void registerMarketData(const std::string& name, MarketDataFactory factory) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (market_data_.count(name))
-            throw std::invalid_argument(
-                "PluginRegistry: market-data plugin already registered: " + name);
-        market_data_[name] = std::move(factory);
+        registerFactory(market_data_, name, std::move(factory), "market-data");
     }
 
     /// Register an execution provider factory.
     ///
     /// @param name     Unique plugin name (e.g. "alpaca", "ib").
     /// @param factory  Callable returning std::unique_ptr<IExecutionProvider>.
-    /// @throws std::invalid_argument if @p name is already registered.
+    /// @throws std::invalid_argument if @p name is already registered or the
+    ///         factory is empty.
     void registerExecutionProvider(const std::string& name, ExecutionFactory factory) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (execution_.count(name))
-            throw std::invalid_argument(
-                "PluginRegistry: execution plugin already registered: " + name);
-        execution_[name] = std::move(factory);
+        registerFactory(execution_, name, std::move(factory), "execution");
     }
 
     /// Register an analytics observer factory.
     ///
     /// @param name     Unique plugin name (e.g. "basic-metrics", "prometheus").
     /// @param factory  Callable returning std::unique_ptr<IAnalyticsObserver>.
-    /// @throws std::invalid_argument if @p name is already registered.
+    /// @throws std::invalid_argument if @p name is already registered or the
+    ///         factory is empty.
     void registerAnalyticsObserver(const std::string& name, AnalyticsFactory factory) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (analytics_.count(name))
-            throw std::invalid_argument(
-                "PluginRegistry: analytics plugin already registered: " + name);
-        analytics_[name] = std::move(factory);
+        registerFactory(analytics_, name, std::move(factory), "analytics");
     }
 
     /// Register a passive trading-alert adapter factory.
     ///
     /// @param name     Unique adapter name (e.g. "robinhood-alerts").
     /// @param factory  Callable returning std::unique_ptr<ITradingAlertAdapter>.
-    /// @throws std::invalid_argument if @p name is already registered.
+    /// @throws std::invalid_argument if @p name is already registered or the
+    ///         factory is empty.
     void registerTradingAlertAdapter(const std::string& name, TradingAlertFactory factory) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (trading_alerts_.count(name))
-            throw std::invalid_argument(
-                "PluginRegistry: trading-alert adapter already registered: " + name);
-        trading_alerts_[name] = std::move(factory);
+        registerFactory(trading_alerts_, name, std::move(factory), "trading-alert");
     }
 
     // ---- Construction -------------------------------------------------------
@@ -128,48 +127,32 @@ public:
     ///
     /// @throws std::out_of_range if no plugin with @p name is registered.
     std::unique_ptr<IMarketDataSource> createMarketData(const std::string& name) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        auto it = market_data_.find(name);
-        if (it == market_data_.end())
-            throw std::out_of_range(
-                "PluginRegistry: market-data plugin not found: " + name);
-        return it->second();
+        return invokeFactory<IMarketDataSource>(
+            findFactory(market_data_, name, "market-data"));
     }
 
     /// Construct and return an execution provider by name.
     ///
     /// @throws std::out_of_range if no plugin with @p name is registered.
     std::unique_ptr<IExecutionProvider> createExecutionProvider(const std::string& name) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        auto it = execution_.find(name);
-        if (it == execution_.end())
-            throw std::out_of_range(
-                "PluginRegistry: execution plugin not found: " + name);
-        return it->second();
+        return invokeFactory<IExecutionProvider>(
+            findFactory(execution_, name, "execution"));
     }
 
     /// Construct and return an analytics observer by name.
     ///
     /// @throws std::out_of_range if no plugin with @p name is registered.
     std::unique_ptr<IAnalyticsObserver> createAnalyticsObserver(const std::string& name) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        auto it = analytics_.find(name);
-        if (it == analytics_.end())
-            throw std::out_of_range(
-                "PluginRegistry: analytics plugin not found: " + name);
-        return it->second();
+        return invokeFactory<IAnalyticsObserver>(
+            findFactory(analytics_, name, "analytics"));
     }
 
     /// Construct and return a passive trading-alert adapter by name.
     ///
     /// @throws std::out_of_range if no adapter with @p name is registered.
     std::unique_ptr<ITradingAlertAdapter> createTradingAlertAdapter(const std::string& name) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        auto it = trading_alerts_.find(name);
-        if (it == trading_alerts_.end())
-            throw std::out_of_range(
-                "PluginRegistry: trading-alert adapter not found: " + name);
-        return it->second();
+        return invokeFactory<ITradingAlertAdapter>(
+            findFactory(trading_alerts_, name, "trading-alert"));
     }
 
     // ---- Introspection ------------------------------------------------------
@@ -205,12 +188,49 @@ public:
 private:
     PluginRegistry() = default;
 
+    template <typename Map, typename Factory>
+    void registerFactory(Map& factories, const std::string& name,
+                         Factory factory, const char* category) {
+        if (!factory) {
+            throw std::invalid_argument(
+                std::string("PluginRegistry: empty ") + category + " factory");
+        }
+        auto entry = std::make_shared<FactoryEntry<Factory>>(std::move(factory));
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (factories.count(name)) {
+            throw std::invalid_argument(
+                std::string("PluginRegistry: ") + category +
+                " plugin already registered: " + name);
+        }
+        factories.emplace(name, std::move(entry));
+    }
+
+    template <typename Map>
+    typename Map::mapped_type findFactory(Map& factories, const std::string& name,
+                                          const char* category) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto it = factories.find(name);
+        if (it == factories.end()) {
+            throw std::out_of_range(
+                std::string("PluginRegistry: ") + category +
+                " plugin not found: " + name);
+        }
+        return it->second;
+    }
+
+    template <typename Plugin, typename Entry>
+    static std::unique_ptr<Plugin> invokeFactory(
+        const std::shared_ptr<Entry>& entry) {
+        std::lock_guard<std::recursive_mutex> lock(entry->invocation_mutex);
+        return entry->factory();
+    }
+
     mutable std::mutex mutex_;
 
-    std::unordered_map<std::string, MarketDataFactory> market_data_;
-    std::unordered_map<std::string, ExecutionFactory>  execution_;
-    std::unordered_map<std::string, AnalyticsFactory>  analytics_;
-    std::unordered_map<std::string, TradingAlertFactory> trading_alerts_;
+    std::unordered_map<std::string, std::shared_ptr<FactoryEntry<MarketDataFactory>>> market_data_;
+    std::unordered_map<std::string, std::shared_ptr<FactoryEntry<ExecutionFactory>>> execution_;
+    std::unordered_map<std::string, std::shared_ptr<FactoryEntry<AnalyticsFactory>>> analytics_;
+    std::unordered_map<std::string, std::shared_ptr<FactoryEntry<TradingAlertFactory>>> trading_alerts_;
 };
 
 } // namespace Plugins

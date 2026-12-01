@@ -1,5 +1,5 @@
 """
-AILEE Finance Domain Module - Version 25.0.1
+AILEE Finance Domain Module - Version 26.0.0
 Implements SELL Governance evaluation pipeline, decision structure, governance level thresholds,
 and audit logging.
 """
@@ -44,7 +44,14 @@ class SellGovernanceDecision:
         self.bullish_sell_ceiling_factor = float(bullish_sell_ceiling_factor)
         self.mathematical_evidence = (None if mathematical_evidence is None else
                                       deepcopy(validate_delta_v_evidence(mathematical_evidence)))
+        self.audit_status = "not_attempted"
+        self.audit_error = None
         self.validate()
+
+    @property
+    def execution_authorized(self):
+        """SELL governance output is advisory and never grants execution permission."""
+        return False
 
     def validate(self):
         """Recheck mutable decisions at the final pipeline boundary."""
@@ -71,7 +78,10 @@ class SellGovernanceDecision:
             "bullish_multiplier_price": self.bullish_multiplier_price,
             "bullish_multiplier_volume": self.bullish_multiplier_volume,
             "bullish_execution_scale": self.bullish_execution_scale,
-            "bullish_sell_ceiling_factor": self.bullish_sell_ceiling_factor
+            "bullish_sell_ceiling_factor": self.bullish_sell_ceiling_factor,
+            "audit_status": self.audit_status,
+            "audit_error": self.audit_error,
+            "execution_authorized": self.execution_authorized,
         }
         if self.mathematical_evidence is not None:
             result["mathematical_evidence"] = deepcopy(self.mathematical_evidence)
@@ -90,7 +100,7 @@ class AileeFinanceDomain:
     """
     AILEE Finance Domain logic evaluator
     """
-    VERSION = "25.0.1"
+    VERSION = "26.0.0"
 
     def __init__(self, log_path="logs/ailee_finance_sell_audit.log", hft_bias_config=None):
         self.log_path = log_path
@@ -173,8 +183,13 @@ class AileeFinanceDomain:
 
             with open(self.log_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(log_entry, allow_nan=False) + "\n")
-        except Exception:
-            pass  # Ensure audit logging never crashes evaluation pipeline
+        except (OSError, TypeError, ValueError, OverflowError) as error:
+            decision.audit_status = "failed"
+            decision.audit_error = f"{type(error).__name__}: {error}"
+            return False
+        decision.audit_status = "persisted"
+        decision.audit_error = None
+        return True
 
     def evaluate_sell(self, signals, *, mathematical_evidence=None):
         """

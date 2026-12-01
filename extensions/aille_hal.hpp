@@ -152,6 +152,7 @@ public:
             d.status = FALLBACK_ACTIVATED;
             d.final_value = 0.0f;
             d.confidence = 0.0f;
+            d.execution_authorized = 0;
             d.fallback_used = true;
             d.setReasoning("Kill switch engaged - fallback to zero");
             return d;
@@ -167,6 +168,7 @@ public:
             d.status = FALLBACK_ACTIVATED;
             d.final_value = 0.0f; // Force safe fallback / zero-position
             d.confidence = 0.0f;
+            d.execution_authorized = 0;
             d.fallback_used = true;
             d.setReasoning("Hardware fault detected - fallback to CPU with zero-position advisory");
             return d;
@@ -186,6 +188,7 @@ public:
              d.status = REJECTED_LOW_CONFIDENCE;
              d.final_value = 0.0f; // Safe fallback
              d.confidence = 0.1f;
+             d.execution_authorized = 0;
              d.fallback_used = true;
              d.setReasoning("Safety layer veto: All models failed confidence");
              return d;
@@ -198,9 +201,14 @@ public:
         if (!advisory_only_ || !human_confirmation_required_) {
              d.status = FALLBACK_ACTIVATED;
              d.final_value = 0.0f;
+             d.execution_authorized = 0;
+             d.fallback_used = true;
              d.setReasoning("Veto: Execution capability detected in advisory path");
         }
 
+        if (d.status != DECISION_VALID || d.fallback_used) {
+            d.execution_authorized = 0;
+        }
         return d;
     }
 };

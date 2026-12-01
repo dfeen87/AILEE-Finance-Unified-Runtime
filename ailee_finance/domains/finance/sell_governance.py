@@ -196,6 +196,8 @@ def consensus_validation(feeds):
             return 0.0
         if not math.isfinite(price) or not math.isfinite(conf):
             return 0.0
+        if not 0.0 <= conf <= 1.0:
+            return 0.0
         if price > 0:
             valid_prices.append(price)
             confidences.append(conf)

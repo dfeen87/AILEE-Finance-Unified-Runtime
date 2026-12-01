@@ -1,5 +1,10 @@
 # AILEE Finance — Fibonacci & Golden Ratio Technical Advisory Layer Performance Report
 
+> **Historical research report:** latency and strategy-mode statements below
+> are not current verified performance contracts or expected financial
+> outcomes. Complete workload, hardware/compiler, and raw measurement
+> provenance is not established.
+
 ## Overview & Architecture Integration
 
 The **Fibonacci & Golden Ratio Technical Advisory Layer** (v22.0.0) introduces pure, deterministic, allocator-free mathematical evaluation of price retracements ($23.6\%$, $38.2\%$, $61.8\%$ Golden Ratio, $78.6\%$) and trend extensions ($127.2\%$, $161.8\%$, $261.8\%$) coupled with intraday volume dynamics.

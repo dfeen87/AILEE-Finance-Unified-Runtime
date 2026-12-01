@@ -1,4 +1,11 @@
 # AILEE Unified Finance Runtime: V15 Simulation & Performance Report
+
+> **Historical report:** the following financial and latency figures are
+> archived author-reported results. They are not current verified benchmarks,
+> production service levels, observed-market returns, or profitability
+> evidence; full hardware/compiler and raw-result provenance is not established.
+> All return and drawdown figures are outputs of synthetic research scenarios,
+> not observed market results, validated risk controls, or financial advice.
 **Version:** 15.0.0 (Kernel Config v4.1.0)
 **Date:** August 2026
 **Author:** AILEE Quantitative Engineering & Systems Architecture Team
@@ -15,9 +22,9 @@ Version 15 introduces major architectural expansions across the deterministic go
 3. **High-Frequency Trading (HFT) Micro-Tick Delta-V Impulse Engine**: Micro-tick price action & volume stream evaluation applying the AILEE MATH physics impulse model ($\Delta v = I_{sp} \cdot \eta \cdot e^{-\alpha v_0^2} \int_0^{t_f} \frac{P_{input}(t) \cdot e^{-\alpha w(t)^2} \cdot e^{2\alpha v_0} \cdot v(t)}{M(t)} dt$).
 4. **HF-AT Controlled Bullish Bias**: Pre-physics multipliers, execution weight scaling, and trust-governed SELL ceiling dampening operating under safety gating (`is_bullish_mode_allowed`).
 
-### Key Performance Findings
-- **Financial Performance & Robustness**: Through joint hyperparameter optimization across multi-seed market regimes, the optimized AILEE decision engine achieves a **+18.61% average Sharpe ratio boost (7.055 vs. 5.948)**, a **20.0% reduction in maximum drawdown (1.44% vs. 1.80%)**, and a **47.0% reduction in turnover (897.24 vs. 1692.41)** compared to naive strategies, completely eliminating catastrophic daily loss breaches ($0$ breaches across 2,000 timesteps).
-- **Sub-Microsecond Software Latency**: Leveraging 64-byte cache-aligned, allocator-free C++ structs (`alignas(64)`), static dispatch tables, and zero-allocation inline math operations, the C++ execution engine achieves a median **p50 latency of 355.22 ns**, a **p99 latency of 468.26 ns**, and a throughput of **1,689,110 decisions per second** ($1.69\text{M ops/sec}$).
+### Archived Author-Reported Findings
+- The historical synthetic run reported the Sharpe, drawdown, turnover, and breach figures tabulated below. They depend on the simulation model and do not establish expected returns, realistic market risk, or working drawdown protection.
+- Historical native timing figures are retained below as unverified results; they are not current measurements or a performance contract.
 
 ---
 
@@ -179,7 +186,7 @@ The AILEE framework performance was measured directly on the C++ unified runtime
 
 ## 5. Conclusion & Operational Recommendations
 
-The V15 simulation and benchmarking results confirm that the **AILEE Unified Finance Runtime v15.0.0** achieves superior financial safety and institutional performance:
-1. **Unrivaled Risk-Adjusted Returns**: Sustains an average Sharpe ratio of **7.055** across severe market crash conditions while limiting drawdowns to **1.44%**.
-2. **Fail-Closed Structural Protection**: Instantly detects liquidity vacuums, order book anomalies, and correlation breaks, locking out execution before catastrophic capital losses occur.
-3. **Sub-Microsecond Execution**: Delivers a **p50 latency of 355 ns** and **1.69 million ops/sec**, providing the lightning-fast speed required for high-frequency trading and low-latency financial systems.
+The historical V15 outputs do not confirm financial safety, institutional suitability, live-market performance, or production performance:
+1. The synthetic return and drawdown figures are model outputs and cannot predict real-market outcomes.
+2. The report does not verify end-to-end execution lockout or protection against capital loss.
+3. The archived latency figures lack sufficient provenance to support current performance claims.

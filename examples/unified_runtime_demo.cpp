@@ -66,7 +66,9 @@ int main() {
         state, metrics, &degraded_stream, nullptr, nullptr, nullptr, nullptr, config
     );
 
-    std::cout << "    - System Status              : " << static_cast<int>(state.system_status) << " (2 = STRESS_OVERRIDE)\n";
+    std::cout << "    - System Status              : "
+              << static_cast<int>(state.system_status)
+              << " (3 = META_LOCKED without authorization)\n";
     std::cout << "    - Resiliency Mode            : " << static_cast<int>(state.resiliency_mode) << " (2 = FAIL_CLOSED)\n";
     std::cout << "    - Fault Escalated            : " << (state.fault_escalated ? "YES" : "NO") << "\n";
     std::cout << "    - Execution Scale            : " << fault_adv.recommended_execution_scale << "\n";

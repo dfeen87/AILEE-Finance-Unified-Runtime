@@ -2,7 +2,10 @@
 # Licensed under the MIT License.
 """Unit tests for the Finance Runtime Kernel Context."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
+
 from core.finance_kernel.kernel_context import FinanceKernelContext
 from core.finance_kernel.kernel_errors import KernelContextError
 
@@ -86,3 +89,60 @@ def test_context_spawn_updates():
     assert updated.environment == "prod"
     assert updated.user_id == "user-999"
     assert updated.metadata == {"new": True}
+
+
+def test_context_metadata_isolated_from_retained_and_returned_references():
+    supplied = {"kill_switch": True, "nested": {"controls": ["locked"]}}
+    ctx = FinanceKernelContext("ledger-1", "session-1", metadata=supplied)
+
+    supplied["kill_switch"] = False
+    supplied["nested"]["controls"].append("changed")
+    exposed = ctx.metadata
+    exposed["kill_switch"] = False
+    exposed["nested"]["controls"].append("changed")
+
+    assert ctx.metadata == {"kill_switch": True, "nested": {"controls": ["locked"]}}
+    assert not hasattr(ctx, "__dict__")
+    assert not hasattr(ctx, "_metadata")
+
+    updated = ctx.with_updates(metadata={"kill_switch": False, "nested": {"controls": []}})
+    assert ctx.metadata["kill_switch"] is True
+    assert updated.metadata["kill_switch"] is False
+
+
+@pytest.mark.parametrize("value", [0, 1, None, "false"])
+@pytest.mark.parametrize("field", ["kill_switch", "hardware_fault"])
+def test_context_rejects_malformed_safety_control_types(field, value):
+    with pytest.raises(KernelContextError, match="must be a boolean"):
+        FinanceKernelContext("ledger-1", "session-1", metadata={field: value})
+
+
+def test_context_metadata_concurrent_reads_and_detached_mutations():
+    ctx = FinanceKernelContext(
+        "ledger-1", "session-1",
+        metadata={"hardware_fault": True, "nested": {"items": [1, 2, 3]}},
+    )
+
+    def inspect_and_mutate_copy(index):
+        copy = ctx.metadata
+        copy["nested"]["items"].append(index)
+        updated = ctx.with_updates(metadata={
+            "hardware_fault": False,
+            "nested": {"items": [index]},
+        })
+        return ctx.to_dict()["metadata"], updated.metadata
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(inspect_and_mutate_copy, range(64)))
+
+    expected = {"hardware_fault": True, "nested": {"items": [1, 2, 3]}}
+    assert all(original == expected for original, _ in results)
+    assert all(updated["nested"]["items"] == [index]
+               for index, (_, updated) in enumerate(results))
+    assert ctx.metadata == expected
+
+
+@pytest.mark.parametrize("metadata", [[], "invalid", 1])
+def test_context_rejects_non_dictionary_metadata(metadata):
+    with pytest.raises(KernelContextError, match="metadata must be a dictionary"):
+        FinanceKernelContext("ledger-1", "session-1", metadata=metadata)

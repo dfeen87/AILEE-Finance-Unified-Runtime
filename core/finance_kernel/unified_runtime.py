@@ -33,7 +33,7 @@ class UnifiedRuntimeState:
     def __init__(self, cycle_sequence_id: int = 0, timestamp_ns: int = 0,
                  aggregate_risk_score: float = 0.0, systemic_stability_index: float = 1.0,
                  active_layer_mask: int = 0x3FFFF, system_status: int = UNIFIED_STATUS_NOMINAL,
-                 resiliency_mode: int = UNIFIED_RESILIENCY_STANDARD, execution_ready: int = 1,
+                 resiliency_mode: int = UNIFIED_RESILIENCY_STANDARD, execution_ready: int = 0,
                  fault_escalated: int = 0):
         self.cycle_sequence_id = cycle_sequence_id
         self.timestamp_ns = timestamp_ns
@@ -69,7 +69,7 @@ class UnifiedRuntimeAdvisory:
         self.recommended_execution_scale = 1.0
         self.resilience_factor = 1.0
         self.system_status = UNIFIED_STATUS_NOMINAL
-        self.execution_permitted = True
+        self.execution_permitted = False
         self.hft_freeze_active = False
         self.messages: List[str] = []
 
@@ -128,7 +128,7 @@ class UnifiedRuntimeOperator(BaseOperator):
             "msgam_clamp_limit": number("msgam_clamp_limit", 1.0, 1.0),
             "msgam_stabilization_factor": number("msgam_stabilization_factor", 1.0, 1.0),
             "stress_level": integer("stress_level", 0, 2),
-            "meta_execution_ready": flag("meta_execution_ready", True),
+            "meta_execution_ready": flag("meta_execution_ready", False),
             "max_allowed_risk": number("max_allowed_risk", 0.75, 1.0),
             "enforce_strict_lock": flag("enforce_strict_lock", True),
             "auto_escalate_faults": flag("auto_escalate_faults", True),
@@ -164,7 +164,7 @@ class UnifiedRuntimeOperator(BaseOperator):
 
         system_status = UNIFIED_STATUS_NOMINAL
         resiliency_mode = UNIFIED_RESILIENCY_STANDARD
-        execution_ready = 1
+        execution_ready = 0
         fault_escalated = 0
 
         # 1. Hardware / Safety State / Sequence Violation Check
@@ -211,10 +211,10 @@ class UnifiedRuntimeOperator(BaseOperator):
         anomaly_fault = False
         if input_data["anomaly_active"]:
             system_status = UNIFIED_STATUS_DEGRADED
-            penalty = min(0.8, max(0.0, input_data["anomaly_severity"] / 100.0 if input_data["anomaly_severity"] > 1.0 else input_data["anomaly_severity"]))
+            penalty = min(0.8, input_data["anomaly_severity"] / 100.0)
             advisory.system_confidence *= (1.0 - penalty)
             advisory.recommended_execution_scale *= (1.0 - penalty)
-            if input_data["anomaly_severity"] > 0.80 or input_data["anomaly_severity"] > 80.0:
+            if input_data["anomaly_severity"] > 80.0:
                 anomaly_fault = True
                 advisory.messages.append("Master Runtime: High anomaly severity detected.")
 

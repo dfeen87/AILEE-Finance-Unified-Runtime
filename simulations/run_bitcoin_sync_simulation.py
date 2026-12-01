@@ -32,7 +32,7 @@ from core.finance_kernel.sync_adapter import (
 
 def run_bitcoin_sync_simulation(num_ticks: int = 100000, inject_drift: bool = True, inject_gaps: bool = True):
     print("=================================================================")
-    print("  AILEE Finance Runtime (v25.0.1)")
+    print("  AILEE Finance Runtime (v26.0.0)")
     print("  Bitcoin Mainnet Temporal Timing Sync Simulation Harness")
     print("=================================================================\n")
 
@@ -57,7 +57,7 @@ def run_bitcoin_sync_simulation(num_ticks: int = 100000, inject_drift: bool = Tr
     print(f"[1] Simulating {num_ticks} Bitcoin Mainnet Temporal Sync Ticks...")
 
     for i in range(1, num_ticks + 1):
-        tick_idx = i
+        tick_idx = i + 10 if inject_gaps and i >= 50000 else i
         ts = curr_ts_ns + 10_000_000  # Default 10ms cadence
         wave_phase = (i * 0.05) % 6.283185307179586
         confidence = 1.0
@@ -66,9 +66,7 @@ def run_bitcoin_sync_simulation(num_ticks: int = 100000, inject_drift: bool = Tr
         if inject_drift and i == 25000:
             ts += 12_000_000  # 12ms drift > 5ms threshold
 
-        # Scenario 2: Inject block height sequence gap at tick 50,000 (+10 blocks)
-        if inject_gaps and i == 50000:
-            tick_idx += 10
+        # Scenario 2: Inject a persistent block-height offset after a gap at tick 50,000.
 
         # Scenario 3: Inject low clock confidence at tick 75,000
         if inject_drift and i == 75000:

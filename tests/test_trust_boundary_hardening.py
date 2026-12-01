@@ -141,4 +141,4 @@ def test_unified_preserves_boundaries_optional_policy_and_valid_recovery():
     assert result["execution_permitted"] is False
     optional = op.execute(op.preprocess({"meta_execution_ready": False, "enforce_strict_lock": False}))
     assert optional["execution_permitted"] is False
-    assert op.execute(op.preprocess({}))["execution_permitted"] is True
+    assert op.execute(op.preprocess({}))["execution_permitted"] is False

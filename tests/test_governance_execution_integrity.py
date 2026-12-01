@@ -110,12 +110,14 @@ def test_bad_execution_price_never_advances_state(bad, tmp_path):
 
 def test_unified_rejects_real_replay_then_recovers_on_fresh_evidence():
     op = UnifiedRuntimeOperator()
-    assert op.execute({"cycle_sequence_id": 10, "timestamp_ns": 10})["execution_permitted"]
+    assert op.execute({"cycle_sequence_id": 10, "timestamp_ns": 10,
+                       "meta_execution_ready": True})["execution_permitted"]
     for request in ({"cycle_sequence_id": 10, "timestamp_ns": 11}, {"cycle_sequence_id": 9, "timestamp_ns": 11},
                     {"cycle_sequence_id": 11, "timestamp_ns": 10}):
         with pytest.raises(ValueError, match="replay"):
             op.execute(request)
-    assert op.execute({"cycle_sequence_id": 11, "timestamp_ns": 11})["execution_permitted"]
+    assert op.execute({"cycle_sequence_id": 11, "timestamp_ns": 11,
+                       "meta_execution_ready": True})["execution_permitted"]
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf, True, Decimal("NaN")])

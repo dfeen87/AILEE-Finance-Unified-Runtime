@@ -54,7 +54,7 @@ ABI; cross-endian or other-ABI migration is not inferred. File-backed native
 audit/non-mock broker execution fails closed where private locking/durability
 has not been implemented (including Windows). Default in-memory audit remains
 available. The legacy reference getter requires caller synchronization during
-concurrent writes; use serialized reporting/verification for a stable view.
+concurrent writes; use `getAuditTrailSnapshot()` for a stable synchronized copy.
 Unkeyed hashes provide integrity checks, not authentication against an actor
 who controls the process/account and can rewrite both records and hashes.
 

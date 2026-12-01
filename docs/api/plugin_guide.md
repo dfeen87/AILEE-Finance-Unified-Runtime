@@ -24,6 +24,59 @@ permissions and responsibilities.
 
 ---
 
+## Installed CMake Plugin SDK
+
+The installed `AILLE` package includes the public plugin interfaces and registry.
+It does not install optional brokerage implementations or their dependencies.
+The installed extension-header set is an explicit CMake allowlist that preserves
+the prior package surface; new headers require deliberate API review rather than
+being exported automatically. The plugin registry interfaces are the stable
+extension contract; individual layer headers retain their own documented
+contracts and are not interchangeable with execution authorization.
+After installing AILLE, an external project can link only the core SDK:
+
+```cmake
+find_package(AILLE 26.0.0 CONFIG REQUIRED)
+add_executable(my_plugin main.cpp)
+target_link_libraries(my_plugin PRIVATE AILLE::aille)
+```
+
+Include `aille_plugins/PluginRegistry.hpp` to register a factory. Factories run
+without the registry-map mutex held; calls to a given registered factory are
+serialized, and same-factory reentrant construction is supported. Factory
+exceptions propagate to the caller.
+
+```cpp
+#include <ailee_plugins/PluginRegistry.hpp>
+#include <memory>
+
+class ExampleSource final : public AILLE::Plugins::IMarketDataSource {
+public:
+    std::string name() const override { return "example-source"; }
+    std::vector<AILLE::ModelSignal> getCandles(
+        const std::string&, int, int) override { return {}; }
+    AILLE::ModelSignal getLatestPrice(const std::string&) override {
+        return AILLE::ModelSignal(0.01f, 0.9f, 1);
+    }
+};
+
+int main() {
+    auto& registry = AILLE::Plugins::PluginRegistry::instance();
+    registry.registerMarketData("example-source", [] {
+        return std::make_unique<ExampleSource>();
+    });
+    auto source = registry.createMarketData("example-source");
+    return source && source->name() == "example-source" ? 0 : 1;
+}
+```
+
+The installed package consumer check builds this pattern against a relocated
+install prefix, without source-tree include paths or brokerage integrations.
+For synchronized native audit reads and legacy getter compatibility, see the
+[audit access contract](audit.md).
+
+---
+
 ## Stable Plugin Contract
 
 The following types are stable across patch releases. Plugins may safely depend on them.
@@ -35,24 +88,26 @@ namespace AILLE {
 
 struct ModelSignal {
     float value;           // Prediction value (e.g., expected return direction)
-    float confidence;      // Confidence score, clamped to [0.0, 1.0]
+    float confidence;      // Finite confidence input in [0.0, 1.0]
     uint64_t timestamp_ns; // Signal generation time (nanoseconds since epoch)
     int model_id;          // Caller-assigned model identifier
 };
 
 struct Decision {
-    float final_value;                   // Validated output (position direction/size)
-    DecisionStatus status;               // DECISION_VALID, FALLBACK_ACTIVATED, etc.
-    float confidence;                    // Aggregate confidence across agreeing models
-    int models_agreed;                   // Count of directionally agreeing models
-    bool fallback_used;                  // True if the fallback mechanism triggered
-    uint64_t timestamp_ns;              // Decision timestamp (nanoseconds since epoch)
-    std::vector<int> contributing_models; // IDs of models that contributed
-    std::string reasoning;               // Human-readable explanation
+    float final_value;
+    DecisionStatus status;               // DECISION_VALID is advisory, not permission
+    float confidence;
+    int models_agreed;
+    bool fallback_used;
+    std::uint8_t execution_authorized;   // 1 only for explicit governance authorization
+    uint64_t timestamp_ns;
+    int contributing_models[AILLE_MAX_MODELS];
+    std::size_t num_contributing_models;
+    char reasoning[128];
 };
 
 enum DecisionStatus {
-    DECISION_VALID,           // All layers passed
+    DECISION_VALID,           // Decision accepted as advisory evidence
     REJECTED_LOW_CONFIDENCE,  // Safety layer rejected all signals
     REJECTED_NO_CONSENSUS,    // Consensus layer found no agreement
     FALLBACK_ACTIVATED,       // Fallback mechanism engaged
@@ -70,7 +125,9 @@ A market-data plugin supplies model signals to the engine. Its only requirement 
 
 ### Minimal Interface
 
-There is no base class to inherit. Any callable that produces signals works:
+Implement `IMarketDataSource` when using the installed plugin registry. A
+standalone callable may also produce signals for an application-managed
+integration that does not use the registry:
 
 ```cpp
 // Function-style
@@ -127,7 +184,7 @@ for (auto& sig : fundamental.getSignals()) signals.push_back(sig);
 for (auto& sig : technical.getSignals())   signals.push_back(sig);
 for (auto& sig : sentiment.getSignals())   signals.push_back(sig);
 
-AILLE::Decision decision = engine.makeDecision(signals);
+AILLE::Decision decision = engine.makeDecision(signals.data(), signals.size());
 ```
 
 ---
@@ -149,6 +206,12 @@ public:
 
 ```cpp
 void execute(const AILLE::Decision& decision) {
+    if (decision.execution_authorized != 1 || decision.fallback_used) {
+        // A valid advisory is not execution permission.
+        logSkip(decision.reasoning);
+        return;
+    }
+
     switch (decision.status) {
         case AILLE::DECISION_VALID:
             // Application hook: apply sizing, account and broker admission checks.
@@ -177,10 +240,18 @@ void execute(const AILLE::Decision& decision) {
 ### Constraints
 
 - Execution plugins must **not** modify the `Decision` object.
+- Route only when `status == DECISION_VALID` and
+  `execution_authorized == 1`. Status alone is advisory and never grants
+  execution permission. Missing or unknown authorization values fail closed.
 - `decision.final_value` reflects the consensus-smoothed position direction after `tanh` normalisation. It is not a raw monetary amount; scaling to position size is the execution plugin's responsibility.
 - Fallback, rejected and invalid decisions must not submit orders. Passive
   warning alerts may still describe them. A valid status is a prerequisite;
   the execution provider must also enforce its own bounded request contract.
+- `IExecutionProvider::submitOrder(OrderRequest)` is a low-level transport
+  method and has no `Decision` to validate. Direct callers are responsible for
+  authorization; use `routeDecision()` to apply the standard authorization
+  veto. Neither entry point replaces provider-specific risk, sizing, and
+  account controls.
 
 ---
 
@@ -210,14 +281,16 @@ AILLE::MetricsCollector metrics;           // built-in analytics
 MyAnalyticsPlugin     custom;              // your plugin
 
 // Decision loop
-AILLE::Decision decision = engine.makeDecision(signals);
+AILLE::Decision decision = engine.makeDecision(signals.data(), signals.size());
 
 // Analytics — always after makeDecision, never before
 metrics.observe(decision);   // built-in
 custom.observe(decision);    // custom plugin
 
-// Execution — separate from analytics
-execute(decision);
+// No broker call is shown: provider-specific controls remain a separate step.
+const bool eligible_for_independent_review =
+    decision.status == AILLE::DECISION_VALID &&
+    decision.execution_authorized == 1 && !decision.fallback_used;
 ```
 
 ### Built-in MetricsCollector API
@@ -353,7 +426,8 @@ The default `routeDecision()` applies the standard pattern:
 
 | Status                    | Action                              |
 |---------------------------|-------------------------------------|
-| `DECISION_VALID`          | Validate finite nonzero direction, confidence and size; submit only if the provider accepts the constructed request |
+| `DECISION_VALID` and `execution_authorized == 1` | Validate finite nonzero direction, confidence and size; submit only if the provider accepts the constructed request |
+| `DECISION_VALID` without authorization | Advisory only; no order placed |
 | `FALLBACK_ACTIVATED`      | No order placed; fallback is not authorization |
 | `REJECTED_LOW_CONFIDENCE` | No order placed                     |
 | `REJECTED_NO_CONSENSUS`   | No order placed                     |
@@ -437,7 +511,7 @@ signals.push_back(md->getLatestPrice("AAPL"));
 
 obs->onSignalEvaluated(signals);
 
-AILLE::Decision decision = engine.makeDecision(signals);
+AILLE::Decision decision = engine.makeDecision(signals.data(), signals.size());
 
 obs->onDecisionRouted(decision);
 exec->routeDecision(decision, "AAPL", 100.0f);

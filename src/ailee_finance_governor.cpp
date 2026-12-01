@@ -174,10 +174,15 @@ SellGovernanceDecisionCpp AileeFinanceGovernor::evaluateSell(const RawSellSignal
     // Consensus Score
     const bool valid_feeds = std::all_of(signals.feeds.begin(), signals.feeds.end(),
         [](const FeedDataCpp& feed) {
-            return std::isfinite(feed.price) && std::isfinite(feed.confidence);
+            return std::isfinite(feed.price) && std::isfinite(feed.confidence) &&
+                   feed.confidence >= 0.0 && feed.confidence <= 1.0;
         });
     if (signals.feeds.empty() || !valid_feeds) {
         decision.consensus_score = 0.0;
+    } else if (signals.feeds.size() == 1) {
+        decision.consensus_score = signals.feeds.front().price > 0.0
+            ? signals.feeds.front().confidence * 0.70
+            : 0.0;
     } else {
         // Relative dispersion is scale-invariant. Normalize before summing or
         // squaring finite prices, including subnormals and signed native feeds.

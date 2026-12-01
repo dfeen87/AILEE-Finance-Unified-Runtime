@@ -26,10 +26,55 @@ Non-mock `submitOrder` requires all of the following:
 
 The daemon explicitly chooses BUY LIMIT orders at its supplied current price,
 clamps allocation to the configured maximum, and provides a unique client ID.
-Generic `routeDecision` only routes a valid finite nonzero decision; fallback,
-zero direction, and malformed evidence do not authorize execution. Its default
-market request remains simulation-only with this adapter; non-mock callers must
-construct an explicitly bounded order instead.
+Generic `routeDecision` only routes a valid finite nonzero decision with
+`Decision.execution_authorized == true`; valid advisory status alone is not
+permission. Fallback, zero direction, absent authorization, and malformed
+evidence do not authorize execution. Provider overrides must preserve this
+veto. Its default market request remains simulation-only with this adapter;
+non-mock callers must construct an explicitly bounded order instead.
+
+This is a behavioral migration for C++ integrations: obtain the next cycle
+identifier with `AILLEEngine::nextGovernanceCycleId()`, evaluate the existing
+authoritative governance inputs for that cycle, and pass the resulting
+`MetaGovernanceState` by value to `makeDecision`. Authorization is accepted
+only when its nonzero `authorization_cycle_id` matches that exact evaluation
+cycle. The engine serializes decision evaluations; reusing or replaying a
+cycle-bound state cannot authorize a later cycle. Cycle matching prevents
+accidental stale reuse, but does not authenticate the evidence producer or
+prove that a caller supplied current external facts. The caller must not
+mutate evidence during a lower-level direct call to
+`evaluate_unified_runtime`.
+
+Manually-created `Decision` values default to unauthorized; integrations that
+previously treated `DECISION_VALID` as permission must add an authoritative
+governance check. The decision structure reuses a formerly reserved byte, but
+the routing contract change requires a breaking-release review.
+
+Python unified-runtime inputs likewise default `meta_execution_ready` to
+false; integrations must explicitly supply a boolean authorization for each
+cycle. Anomaly severity is consistently measured on the documented `[0, 100]`
+scale. Producers that encoded a fraction such as `0.9` to mean 90% must migrate
+to `90.0`; `0.9` now means 0.9 points. SELL feed confidence is constrained to
+`[0, 1]`; out-of-range values now neutralize consensus instead of being
+silently clamped.
+
+The Alpaca adapter cannot verify a daily equity baseline, freshness, session
+boundary, or restart recovery. Its positive `max_daily_drawdown` setting
+therefore blocks non-mock directional submissions; setting it to zero is an
+explicit opt-out, not a protection guarantee. The standalone volume daemon
+rejects all non-mock auto-execution until durable daily baseline and lockout
+semantics are implemented. Mock simulations remain available.
+
+`IExecutionProvider::routeDecision` applies the Decision status and explicit
+authorization veto. Its low-level `submitOrder(OrderRequest)` method has no
+Decision or governance evidence and is caller-managed transport; direct callers
+must enforce authorization and provider-specific risk checks themselves. The
+REST and unified-server JSON representations expose `execution_authorized`.
+Native audit schema 2 hashes and exports the authorization value. Historical
+schema-0 records remain verifiable with their original canonical representation
+and report authorization as `unknown`, never as authorized. When a legacy CSV
+is present, it is retained and the verified journal is exported to a separate
+`.v2.csv` file with explicit schema and authorization columns.
 
 ## Durable identity and unknown outcomes
 
@@ -63,16 +108,13 @@ journal without that reconciliation defeats replay protection and is unsupported
 Separate journal paths or independent accounts do not provide a global portfolio
 limit; they require an external shared account/position authority.
 
-## Truthful daemon state and validation
+## Truthful adapter state and validation
 
-A broker ID establishes submission acknowledgment, not a filled position. The
-non-mock daemon keeps the order pending and stops further execution until
-reconciliation; it never marks a broker-accepted order as a confirmed BUY.
-Ambiguous submission is also pending. A subsequent safety fault attempts
-cancellation of a known pending order while retaining the pending state; an
-unknown order ID requires broker reconciliation. A failed flatten retains prior position
-state; non-mock acceptance of a close request remains pending, never a claimed
-confirmed FLAT. Mock fills retain their explicit simulator behavior.
+A broker ID establishes submission acknowledgment, not a filled position.
+Direct adapter acknowledgments do not establish fills or current holdings.
+The standalone daemon's non-mock auto-execution path is currently disabled;
+its in-process peak-equity check is not a daily or restart-safe control. Mock
+fills retain their explicit simulator behavior.
 
 Malformed runtime market/advisory evidence, unknown initial/current equity,
 invalid CLI numbers, and invalid risk configuration cannot use a fabricated
@@ -87,8 +129,8 @@ rejection controls remain in force.
 `tests/test_alpaca_integrity.py` adds adversarial loopback tests for acknowledgment
 shape and status, durable cached replay/unknown outcomes, changed payloads,
 private exclusive stores/corruption/symlinks, numeric and notional limits,
-serialization, account evidence, generic routing, and accepted-versus-filled
-daemon state. Existing TLS/authorization test requests now supply a bounded
+serialization, account evidence, explicit generic-routing authorization, and
+the non-mock drawdown gate. Existing TLS/authorization test requests now supply a bounded
 limit, stable client identity, and isolated journal; their exact request-body
 assertion requires those fields.
 
