@@ -62,18 +62,42 @@ def run_tests(worktree, selectors, report):
                PYTHONDONTWRITEBYTECODE="1", PYTEST_ADDOPTS="")
     report.unlink(missing_ok=True)
     result = subprocess.run(
-        [sys.executable, "-B", "-m", "pytest", "-q", "--tb=short",
+        [current_python(), "-B", "-m", "pytest", "-q", "--tb=short",
          "-p", "no:cacheprovider", "--junitxml", str(report), *selectors],
         cwd=worktree, env=env, capture_output=True, text=True, timeout=120,
     )
     if not report.exists():
-        raise RuntimeError(f"Missing pytest report: {result.stdout}\n{result.stderr}")
+        raise RuntimeError(
+            f"Missing pytest report (interpreter={current_python()}): "
+            f"{result.stdout}\n{result.stderr}"
+        )
     cases = ET.parse(report).getroot().findall(".//testcase")
     if not cases or any(case.find("error") is not None or
                         case.find("skipped") is not None for case in cases):
         raise RuntimeError(f"Empty, skipped, or broken test run: {result.stdout}\n{result.stderr}")
     failures = [case for case in cases if case.find("failure") is not None]
     return result, cases, failures
+
+
+def current_python():
+    configured = os.environ.get("PYTHON")
+    if configured:
+        return configured
+    roots = []
+    virtual_env = os.environ.get("VIRTUAL_ENV")
+    if virtual_env:
+        roots.append(Path(virtual_env))
+    if sys.prefix != sys.base_prefix:
+        roots.append(Path(sys.prefix))
+    for root in roots:
+        candidates = (
+            root / "bin" / "python",
+            root / "Scripts" / "python.exe",
+        )
+        for candidate in candidates:
+            if candidate.is_file():
+                return str(candidate)
+    return sys.executable
 
 
 def main():
