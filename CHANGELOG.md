@@ -10,9 +10,13 @@ they are not current verified benchmarks, service-level commitments, or
 profitability evidence unless a reproducible workload and environment are
 explicitly documented.
 
-## [Unreleased]
+## [26.0.0] - Unreleased
 ### Changed
-- Corrected active distribution metadata to identify the published v25.0.2 source baseline; this working branch is not a release or updater artifact.
+- Synchronized active source and distribution metadata for the v26.0.0 Foundational Integrity candidate.
+- Strengthened explicit cycle-bound execution authorization, replay protection, audit evidence, and advisory/execution separation.
+- Hardened financial evidence validation, REST interfaces, native synchronization, and SDK integration.
+- Added native sanitizer, differential, seeded fuzz, and targeted mutation verification workflows.
+- Retained historical v25 release records and unpublished updater status.
 - Documented isolated Python dependency groups and removed the unnecessary CMake 4.4.5 installation floor while retaining the project's declared CMake 3.15 minimum.
 
 ## [25.0.2] - 2026-12-01

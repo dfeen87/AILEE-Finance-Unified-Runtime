@@ -38,6 +38,7 @@ def test_wheel_contains_runtime_and_works_without_dev_dependencies(tmp_path):
         assert "core/finance_kernel/kernel_config.py" in names
         assert not any(name.startswith(("tests/", "src/", "agents.py", "market_sim.py")) for name in names)
         metadata = archive.read(next(name for name in names if name.endswith(".dist-info/METADATA"))).decode()
+        assert "Version: 26.0.0" in metadata.splitlines()
         assert "Requires-Dist: pytest" not in metadata
         archive.extractall(installed)
     # -I -S excludes the checkout, PYTHONPATH, user site, and installed test dependencies.
@@ -49,7 +50,7 @@ import ailee_finance
 from ailee_finance.core_min import AileeFinanceTrustPipeline
 from core.finance_kernel import FinanceKernelConfig
 from core.finance_kernel.kernel_errors import KernelConfigurationError
-if ailee_finance.__version__ != '25.0.2':
+if ailee_finance.__version__ != '26.0.0':
     raise RuntimeError('incorrect wheel version')
 FinanceKernelConfig()
 pipeline = AileeFinanceTrustPipeline()

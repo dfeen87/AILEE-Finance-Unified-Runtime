@@ -36,7 +36,7 @@ contracts and are not interchangeable with execution authorization.
 After installing AILLE, an external project can link only the core SDK:
 
 ```cmake
-find_package(AILLE 25.0.2 CONFIG REQUIRED)
+find_package(AILLE 26.0.0 CONFIG REQUIRED)
 add_executable(my_plugin main.cpp)
 target_link_libraries(my_plugin PRIVATE AILLE::aille)
 ```

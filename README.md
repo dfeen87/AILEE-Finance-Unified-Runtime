@@ -18,7 +18,7 @@ profitability evidence.
 
 Clone: `git clone https://github.com/dfeen87/AILEE-Finance-Unified-Runtime.git && cd AILEE-Finance-Unified-Runtime`
 Docker: `docker-compose up --build`
-Dockerfile: build with `docker build -t ailee-finance-unified-runtime:25.0.2 .`, then run with `docker run --rm ailee-finance-unified-runtime:25.0.2`.
+Dockerfile: build with `docker build -t ailee-finance-unified-runtime:26.0.0 .`, then run with `docker run --rm ailee-finance-unified-runtime:26.0.0`.
 Without Docker: follow the isolated [Quick Start](QUICKSTART.md). Security reports: see [SECURITY.md](SECURITY.md).
 
 > Mitigating Risk and Sustaining Growth Software
@@ -30,13 +30,28 @@ Without Docker: follow the isolated [Quick Start](QUICKSTART.md). Security repor
 [![Platform](https://img.shields.io/badge/platform-support%20varies%20by%20component-lightgrey.svg)](#platform-support)
 
 [![Status](https://img.shields.io/badge/status-deployment%20validation%20required-yellow.svg)]()
-[![Version](https://img.shields.io/badge/version-25.0.2-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-26.0.0-blue.svg)]()
 [![CI](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/actions/workflows/ci.yml)
 
 [Release History](#versioning-and-release-notes) • [Quick Start](QUICKSTART.md) • [Examples](#integration-example) • [Research Paper](https://www.linkedin.com/pulse/how-algorithmic-software-improved-aille-don-feeney-6izve/)
 
 <img src="bull/america.jpeg" width="420">
 
+
+---
+
+## v26.0.0 — Foundational Integrity (release candidate)
+
+This candidate strengthens cycle-bound execution authorization, governance and
+replay boundaries, audit evidence, native and Python integration contracts,
+and SDK delivery. The expanded CI architecture adds adversarial contracts,
+native sanitizers, cross-language differential tests, seeded fuzzing, and
+selected mutation checks alongside existing regression and integration tests.
+See the [native sanitizer workflow](.github/workflows/native-adversarial.yml)
+and [adversarial verification workflow](.github/workflows/adversarial-contracts.yml).
+
+This source candidate is not yet a published release or updater artifact.
+Independent integration and deployment validation remain required.
 
 ---
 
@@ -108,7 +123,7 @@ evidence of regulatory approval.
 
 ---
 
-## Current Engineering Snapshot (v25.0.2)
+## Current Engineering Snapshot (v26.0.0)
 
 AILEE Finance has progressed from an early model-signal and five-stage decision concept into a layered research runtime with native C++, Python, integration interfaces, reproducible tests, and explicit governance boundaries. The **five-stage decision flow** below describes a conceptual entry point, not the full scope of the current layered implementation.
 
@@ -126,7 +141,7 @@ These are documented source-level engineering capabilities and tested behaviors 
 ## Table of Contents
 
 - [Project Scope and Builder Responsibilities](#project-scope-and-builder-responsibilities)
-- [Current Engineering Snapshot (v25.0.2)](#current-engineering-snapshot-v2502)
+- [Current Engineering Snapshot (v26.0.0)](#current-engineering-snapshot-v2600)
 - [The Problem: Algorithmic Fragility](#the-problem-algorithmic-fragility)
 - [The Solution: AILLE Framework](#the-solution-aille-framework)
 - [Historical Simulation and Benchmark Results](#historical-simulation-and-benchmark-results)
@@ -213,7 +228,7 @@ Model → Output                1. Model Layer (Multiple Sources)
 
 ## Historical Simulation and Benchmark Results
 
-The figures in this section are **historical v4.1–v8.4 simulation and benchmark observations**, retained for project history. They are **not v25.0.2 performance measurements**, independently validated live-trading results, expected returns, or guarantees of safety or profitability. The original workload, hardware, compiler, and measurement artifacts are not established here.
+The figures in this section are **historical v4.1–v8.4 simulation and benchmark observations**, retained for project history. They are **not current-release performance measurements**, independently validated live-trading results, expected returns, or guarantees of safety or profitability. The original workload, hardware, compiler, and measurement artifacts are not established here.
 
 ### Simulation Results (2000 Timesteps, Seed 7, Optimized Hyperparameters)
 
@@ -956,7 +971,7 @@ This target performs the following actions:
 2. Compiles all core runtime binaries: `demo`, `rest_api_server`, `websocket_server`, `dashboard_server`, `benchmark`, and `test_suite`.
 3. Automatically runs the complete unit-test suite to check covered framework invariants (the build will abort if any test fails).
 4. Populates a fresh `release/` directory containing all compiled binaries.
-2. Stamps the current source baseline in `release/VERSION` (containing `25.0.2`); it does not publish a release.
+2. Stamps the current source baseline in `release/VERSION` (containing `26.0.0`); it does not publish a release.
 
 ### For Quantitative Researchers
 

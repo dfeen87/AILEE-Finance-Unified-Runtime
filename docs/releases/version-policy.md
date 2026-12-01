@@ -6,10 +6,10 @@ The latest published source release is **v25.0.2**, published on 2026-12-01
 under Git tag `V25.0.2`. The v25.0.1 and v25.0.2 tags, release descriptions,
 and release artifacts are historical records and must not be rewritten.
 
-The active source metadata follows v25.0.2. The updater metadata deliberately
-remains `unreleased` with no fallback payload because no updater artifact is
-published. This remediation branch is unpublished and does not create a new
-release or establish v26.0.0 as finalized.
+The active source metadata identifies the authorized v26.0.0 release candidate.
+The updater metadata deliberately remains `unreleased` with no fallback payload
+because no updater artifact is published. Updating this candidate does not
+publish a release, create a tag, or establish production readiness.
 
 The maintained consistency test checks the runtime, Python distribution,
 CMake package, Docker/package metadata, and public documentation. CMake's
@@ -17,8 +17,8 @@ CMake package, Docker/package metadata, and public documentation. CMake's
 
 ## v26.0.0 synchronization inventory
 
-When an owner authorizes a v26.0.0 release candidate, update and verify these
-active surfaces together:
+The v26.0.0 candidate synchronizes these active surfaces; verify them together
+before publication:
 
 - Python distribution metadata (`setup.py`, `ailee_finance.__version__`) and
   the Python wheel contract tests.

@@ -44,10 +44,10 @@ namespace AILLE {
 // VERSION
 // ============================================================================
 
-constexpr const char* AILLE_VERSION = "25.0.2";
-constexpr int AILLE_VERSION_MAJOR = 25;
+constexpr const char* AILLE_VERSION = "26.0.0";
+constexpr int AILLE_VERSION_MAJOR = 26;
 constexpr int AILLE_VERSION_MINOR = 0;
-constexpr int AILLE_VERSION_PATCH = 2;
+constexpr int AILLE_VERSION_PATCH = 0;
 
 // ============================================================================
 // ADVISORY FORWARD STRUCTS

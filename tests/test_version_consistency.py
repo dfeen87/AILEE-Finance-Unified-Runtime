@@ -8,7 +8,7 @@ import ailee_finance
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_VERSION = "25.0.2"
+EXPECTED_VERSION = "26.0.0"
 
 
 def test_active_release_metadata_is_consistent():
@@ -50,4 +50,15 @@ def test_release_build_and_documentation_version():
     assert f'VERSION = "{EXPECTED_VERSION}"' in updater
     changelog = (ROOT / "CHANGELOG.md").read_text()
     assert f"## [{EXPECTED_VERSION}]" in changelog
+    assert "## [25.0.2] - 2026-12-01" in changelog
     assert "## [25.0.0] - 2026-11-03" in changelog
+    active_strings = {
+        "ailee_runtime/fs_gateway/main.cpp": f"AILEE Finance Unified Runtime v{EXPECTED_VERSION}",
+        "diagnostics.py": f"Runtime version identifier: {EXPECTED_VERSION}",
+        "ailee_plugins/plugins/dashboard/index.html": f"V{EXPECTED_VERSION}",
+        "ailee_hft_config.yaml": f'version: "{EXPECTED_VERSION}"',
+        "simulations/run_bitcoin_sync_simulation.py": f"Runtime (v{EXPECTED_VERSION})",
+        "docs/api/plugin_guide.md": f"find_package(AILLE {EXPECTED_VERSION} CONFIG REQUIRED)",
+    }
+    for path, expected in active_strings.items():
+        assert expected in (ROOT / path).read_text(), path
