@@ -1,13 +1,21 @@
 # AILEE Finance Unified Runtime (v22.0.0)
 ## Contrarian Bull Switch Performance Analytics & Multi-Mode Benchmark Report
 
+> **Historical synthetic research only:** return distributions, trade counts,
+> latency figures, and safety outcomes below are author-reported simulation
+> outputs, not observed-market results, current verified benchmarks, expected
+> returns, or evidence of live execution or drawdown protection. Full workload,
+> hardware/compiler, and raw-result provenance is not established. Described
+> subsystem behavior is historical author narrative, not a current public
+> interface or safety contract.
+
 ### Executive Summary
 
 This report documents the empirical evaluation and performance benchmark analysis of the **Contrarian Bull Switch** feature introduced in recent commits of the AILEE Finance Unified Runtime (v22.0.0).
 
 The system supports a 4-level global bullishness mode hierarchy (`STANDARD`, `CONSERVATIVE`, `HYPER`, `CONTRARIAN`) synchronized across C++, Python runtime operators, FS-Gateway WebSocket streams, and the Bloomberg-style Dashboard UI. When `CONTRARIAN` mode is active, the runtime modulates passive volume advisories, chart pattern intelligence, high-frequency trade execution weights, and dynamic sell ceilings while strictly maintaining fail-closed safety kill switches.
 
-Under these assumptions, the Contrarian Bull Switch regime turns $100,000 into a median ≈$160,000 over 30,000 contrarian trades, with a risk‑controlled floor around $90,000 (5th percentile) and a high‑end outcome near $260,000 (95th percentile), while roughly one‑third of paths trigger the 12% max‑drawdown kill‑switch at least once.
+The historical report states that, under its simulation assumptions, the Contrarian Bull Switch produced a median modeled terminal value near $160,000 from $100,000, with an approximate $90,000 5th percentile and $260,000 95th percentile; roughly one-third of simulated paths reportedly triggered a 12% drawdown switch. These outputs do not establish risk control integrity or predict actual account outcomes.
 
 ---
 

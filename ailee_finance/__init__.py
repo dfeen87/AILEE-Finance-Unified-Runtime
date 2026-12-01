@@ -2,4 +2,4 @@
 AILEE Finance Package
 """
 
-__version__ = "25.0.1"
+__version__ = "25.0.2"

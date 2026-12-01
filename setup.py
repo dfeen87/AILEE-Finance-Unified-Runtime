@@ -3,7 +3,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="aille",
-    version="25.0.1",
+    version="25.0.2",
     description="AILLE: AI-Load Integrity and Layered Evaluation",
     author="Don Michael Feeney Jr",
     author_email="dfeen87@gmail.com",

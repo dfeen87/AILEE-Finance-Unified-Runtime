@@ -5,17 +5,34 @@ All notable changes to the AILLE project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [25.0.1] - Unreleased (PR #122)
+Historical performance and simulation statements record prior project claims;
+they are not current verified benchmarks, service-level commitments, or
+profitability evidence unless a reproducible workload and environment are
+explicitly documented.
+
+## [Unreleased]
+### Changed
+- Corrected active distribution metadata to identify the published v25.0.2 source baseline; this working branch is not a release or updater artifact.
+- Documented isolated Python dependency groups and removed the unnecessary CMake 4.4.5 installation floor while retaining the project's declared CMake 3.15 minimum.
+
+## [25.0.2] - 2026-12-01
+### Changed
+- Updated SimpleJSON, setuptools, CMake, PyYAML, and Matplotlib dependency requirements for the published dependency-maintenance release.
+- No intentional changes to financial governance algorithms, execution authority, mathematical contracts, or runtime architecture.
+
+### Release status
+- Published as GitHub release `V25.0.2`; publication does not establish a published updater payload or production certification.
+
+## [25.0.1] - 2026-11-19
 ### Fixed
 - Seed native standalone synchronization from the system clock's Unix epoch, rejecting invalid or unrepresentable initial timestamps.
 - Reject ambiguous JSON object members and non-finite audit representations before logging or appending, preserving valid audit records and existing rollback behavior.
 
 ### Tests
 - Added isolated native clock-boundary and synthetic Python audit-serialization regressions.
-- Synchronized active distribution, runtime and delivery version checks at 25.0.1.
 
 ### Release status
-- Source version metadata targets 25.0.1. No tag, published updater artifact, GitHub Release or deployment certification is created by this candidate.
+- Published as GitHub release `v25.0.1`; publication does not establish an updater artifact or deployment certification.
 
 ## [25.0.0] - 2026-11-03
 ### Changed — breaking contracts

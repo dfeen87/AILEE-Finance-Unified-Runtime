@@ -10,27 +10,46 @@ Cloners and builders are responsible for their own market data, models, brokerag
 
 Reliability, safety, determinism, and performance statements below describe design goals, documented component contracts, or results under specified test conditions; they do not guarantee trading outcomes, uninterrupted operation, or regulatory compliance. The software remains provided "AS IS" under the [MIT License](LICENSE).
 
+Historical benchmark and simulation figures are retained as research records.
+Their original hardware, compiler, complete workload, and raw measurement
+artifacts are not consistently available, and they have not been independently
+reproduced as current release results. They are not operating guarantees or
+profitability evidence.
+
 Clone: `git clone https://github.com/dfeen87/AILEE-Finance-Unified-Runtime.git && cd AILEE-Finance-Unified-Runtime`
 Docker: `docker-compose up --build`
-Dockerfile: build with `docker build -t ailee-finance-unified-runtime:25.0.1 .`, then run with `docker run --rm ailee-finance-unified-runtime:25.0.1`.
-Without Docker: `make deps && make build && make test`
+Dockerfile: build with `docker build -t ailee-finance-unified-runtime:25.0.2 .`, then run with `docker run --rm ailee-finance-unified-runtime:25.0.2`.
+Without Docker: follow the isolated [Quick Start](QUICKSTART.md). Security reports: see [SECURITY.md](SECURITY.md).
 
 > Mitigating Risk and Sustaining Growth Software
 
 **A Research and Engineering Foundation for Algorithmic Governance and Risk Validation**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![C++17](https://img.shields.io/badge/C%2B%2B-17-blue.svg)](https://en.cppreference.com/w/cpp/17)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
+[![Platform](https://img.shields.io/badge/platform-support%20varies%20by%20component-lightgrey.svg)](#platform-support)
 
 [![Status](https://img.shields.io/badge/status-deployment%20validation%20required-yellow.svg)]()
-[![Version](https://img.shields.io/badge/version-25.0.1-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-25.0.2-blue.svg)]()
 [![CI](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/actions/workflows/ci.yml)
 
-[Release History](#versioning-and-release-notes) • [Quick Start](#deployment-guide) • [Examples](#integration-example) • [Research Paper](https://www.linkedin.com/pulse/how-algorithmic-software-improved-aille-don-feeney-6izve/)
+[Release History](#versioning-and-release-notes) • [Quick Start](QUICKSTART.md) • [Examples](#integration-example) • [Research Paper](https://www.linkedin.com/pulse/how-algorithmic-software-improved-aille-don-feeney-6izve/)
 
 <img src="bull/america.jpeg" width="420">
 
+
+---
+
+## v25.0.2 — Dependency Security & Runtime Maintenance (released December 1, 2026)
+
+This maintenance release updates SimpleJSON, setuptools, CMake, PyYAML, and
+Matplotlib dependency requirements. The release description reports no intended
+changes to governance algorithms, execution authority, mathematical contracts,
+or runtime architecture.
+
+[v25.0.2 was published as a GitHub release](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/releases/tag/V25.0.2).
+It does not establish an updater payload, validated broker deployment, or
+production certification. Current branch changes remain unpublished.
 
 ---
 
@@ -82,13 +101,14 @@ failure semantics, and real-world validation boundaries.
 Alpaca adapter's HTTPS transport and verifies certificate rejection using local
 simulated adapters. This does not certify live execution: the v24-era Python volume-execution behavior and broker response/replay semantics
 required additional validation, while audit recovery still had documented gaps.
-Subsequent improvements are described in the v25.0.0 and v25.0.1 sections above. The installed CMake SDK requires C++20; some networking
-components retain C++17 builds. Historical compliance and production-readiness
-statements below are not evidence of regulatory approval.
+Subsequent improvements are described in the v25.0.0, v25.0.1, and v25.0.2
+sections above. Maintained native targets and the installed CMake SDK require
+C++20. Historical compliance and production-readiness statements below are not
+evidence of regulatory approval.
 
 ---
 
-## Current Engineering Snapshot (v25.0.1)
+## Current Engineering Snapshot (v25.0.2)
 
 AILEE Finance has progressed from an early model-signal and five-stage decision concept into a layered research runtime with native C++, Python, integration interfaces, reproducible tests, and explicit governance boundaries. The **five-stage decision flow** below describes a conceptual entry point, not the full scope of the current layered implementation.
 
@@ -96,7 +116,7 @@ AILEE Finance has progressed from an early model-signal and five-stage decision 
 - **Atomic configuration:** Validate-before-commit updates preserve prior state when proposed configurations are invalid. [BEDROCK contract](docs/releases/24.0.0-bedrock.md).
 - **Constrained execution interfaces:** Non-mock adapter requests require explicitly bounded BUY LIMIT intent and durable identity journaling; unknown broker outcomes remain reserved rather than being represented as confirmed fills. These are component contracts, not proof of live execution safety. [Execution-integrity guide](docs/releases/execution-integrity-hardening.md).
 - **Auditable evidence:** Native audit-chain recovery, deterministic replay safeguards, and versioned `ailee-delta-v/v1` mathematical evidence, which remains **non-authorizing**. [Mathematical evidence contract](docs/MATHEMATICAL_ENGINE.md).
-- **Synchronization and audit-record correctness:** v25.0.1 adds checked Unix-epoch initialization for native standalone ticks and strict JSON audit validation before logging or append.
+- **Synchronization and audit-record correctness:** v25.0.1 added checked Unix-epoch initialization for native standalone ticks and strict JSON audit validation before logging or append.
 - **Verification and distribution:** CI exercises Python tests (including optimized mode), native/CMake trust-boundary tests, SDK consumer relocation, C++ regression tests, deterministic simulation, and REST lifecycle checks. [Workflow](.github/workflows/ci.yml).
 
 These are documented source-level engineering capabilities and tested behaviors within specified environments. **They do not establish forecasting accuracy, profitability, independent live-broker validation, regulatory compliance, or production readiness.**
@@ -106,7 +126,7 @@ These are documented source-level engineering capabilities and tested behaviors 
 ## Table of Contents
 
 - [Project Scope and Builder Responsibilities](#project-scope-and-builder-responsibilities)
-- [Current Engineering Snapshot (v25.0.1)](#current-engineering-snapshot-v2501)
+- [Current Engineering Snapshot (v25.0.2)](#current-engineering-snapshot-v2502)
 - [The Problem: Algorithmic Fragility](#the-problem-algorithmic-fragility)
 - [The Solution: AILLE Framework](#the-solution-aille-framework)
 - [Historical Simulation and Benchmark Results](#historical-simulation-and-benchmark-results)
@@ -193,7 +213,7 @@ Model → Output                1. Model Layer (Multiple Sources)
 
 ## Historical Simulation and Benchmark Results
 
-The figures in this section are **historical v4.1–v8.4 simulation and benchmark observations**, retained for reproducibility and project history. They are **not v25.0.1 performance measurements**, independently validated live-trading results, expected returns, or guarantees of safety or profitability. Newer releases emphasize verifiable correctness and governance contracts rather than adopting these historical figures as deployment claims.
+The figures in this section are **historical v4.1–v8.4 simulation and benchmark observations**, retained for project history. They are **not v25.0.2 performance measurements**, independently validated live-trading results, expected returns, or guarantees of safety or profitability. The original workload, hardware, compiler, and measurement artifacts are not established here.
 
 ### Simulation Results (2000 Timesteps, Seed 7, Optimized Hyperparameters)
 
@@ -363,7 +383,7 @@ AILEE Version 17.0.0 introduces **Layer 19: Unified Cohesive Runtime & Resilienc
 ### Core Highlights
 - **Cohesive Master Execution Cycle**: Deterministically coordinates WNFS streaming transport (Layer 18), Anomaly Detection (Layer 16), Real-Time Chart Intelligence (Layer 17), Cross-Asset Arbitration (Layer 8), Liquidity Routing (Layer 9), Multi-Governor Reconciliation (Layer 10), Portfolio Constraints (Layer 11), Temporal Consistency (Layer 12), Stress Regime Override (Layer 13), Meta-Governance Lock (Layer 14), and Deformable Membrane (Layer 15).
 - **Fail-Closed Fault Escalation**: Automatically cascades streaming gaps, out-of-order ticks, or extreme anomaly spikes into Layer 13 Stress Override (CRISIS mode) and Layer 14 Meta-Governance Lock, freezing portfolio exposure and freezing HFT impulses instantly.
-- **Sub-Microsecond Benchmark Latency**: Achieves < 70 ns p50 / p99 master cycle execution latency inside the AILEE C++ engine and < 7 µs in Python under 250k+ cycle stress benchmarks.
+- **Historical latency statement (unverified)**: Earlier documentation reported <70 ns p50/p99 native and <7 µs Python measurements. Reproducible workload, hardware, compiler, and raw measurement evidence are not provided; these numbers are not current performance guarantees.
 - **Strictly 64-Byte Cache-Aligned Structs**: Zero heap allocations using `alignas(64)` structs (`UnifiedRuntimeState`, `UnifiedRuntimeMetrics`, `UnifiedRuntimeTraceStep`, `UnifiedRuntimeAdvisory`, `UnifiedRuntimeConfig`).
 - **Unified Observability & Spire Integration**: Full exposure via `aillee_spire::get_unified_runtime_advisory()`, `aillee_spire::get_unified_runtime_metrics()`, and Python operator `UnifiedRuntimeOperator`.
 
@@ -375,7 +395,7 @@ AILEE Version 18 introduces **Layer 18: WaveNativeFinanceStream (WNFS)** (`WAVE_
 
 ### Core Highlights
 - **High-Throughput Wave Ingestion**: Direct binary zero-copy struct mapping (`WNFSFrame`), lock-free ring-buffer channels (`WNFSChannel`), and wave phase alignment.
-- **Sub-Microsecond Benchmark Latency**: Achieves < 350 ns p50 (measured ~55 ns) and < 900 ns p99 (measured ~71 ns) inside the AILEE runtime under 250k–1M+ ticks/sec bursts.
+- **Historical latency statement (unverified)**: Earlier documentation reported sub-microsecond latency under high-rate bursts. Reproducible workload, hardware, compiler, and raw measurement evidence are not provided; these numbers are not current performance guarantees.
 - **Fail-Closed Multi-Clone Escalation**: Detects sequence gaps, out-of-order frames, and corruption, automatically triggering Layer 13 Stress Override and Layer 14 Meta-Governance Lock.
 - **Zero Heap Allocations**: Strictly `alignas(64)` cache-aligned structs (`WNFSFrame`, `WNFSState`, `WNFSAdvisory`, `WNFSObservabilityMetrics`, `WNFSTraceStep`, `WNFSConfig`).
 
@@ -606,36 +626,39 @@ To guarantee absolute binary stability, predictable cache locality, and zero hea
 
 | Metric | Value |
 |--------|-------|
-| **Decision Latency** | <100 microseconds (typical) |
-| **Memory Footprint** | <1 MB (configurable) |
-| **Thread Safety** | Yes (can be parallelized) |
-| **External Dependencies** | None (pure C++17) |
-| **Compiler Support** | GCC 7+, Clang 6+, MSVC 2019+ |
+| **Decision latency** | No repository-wide latency guarantee; results depend on workload, compiler, hardware, and build configuration. |
+| **Memory footprint** | No repository-wide measured bound is established. |
+| **Thread safety** | Component-specific; consult each public API's synchronization and lifecycle contract. |
+| **Native language standard** | C++20 for maintained Make/CMake targets. |
+| **Compiler/platform matrix** | Linux is exercised in CI; complete macOS and Windows support is not established. |
 
 ### Build Requirements
 
-- C++17 compatible compiler
-- Standard library only
-- No external dependencies
+- C++20-compatible compiler and standard library
+- CMake 3.15 or newer for the installed SDK
+- Optional networking and simulation components require additional declared dependencies
 
-```bash
-g++ -std=c++17 -O3 -march=native aille_framework.cpp -o aille_engine
-```
+Use the maintained [Quick Start](QUICKSTART.md) and CMake consumer instructions
+instead of the obsolete single-file compilation command.
+
+### Platform support
+
+The Python package and native SDK have different platform boundaries. CI
+currently validates Linux; this is not evidence that every optional integration
+works on macOS or Windows. In particular, native durable audit persistence is
+unsupported on Windows. Do not rely on that capability on Windows or infer
+cross-platform persistence parity from a successful compile.
 
 ---
 
 
-## Optional Performance Layer
+## Performance research proposals
 
-AILLE now includes an optional next-generation performance layer for deployments that need microsecond-class and nanosecond-aware signal handling while preserving the framework's passive safety guarantees. The layer is disabled by architecture, not by trust: all outputs remain advisory and must flow back through the existing human-controlled safety, consensus, fallback, audit, and alerting boundaries.
-
-| Module | Purpose | Safety Boundary |
-|--------|---------|-----------------|
-| **Ultra-low-latency IPC** | Describes shared-memory rings, memory-mapped queues, kernel-bypass descriptors, and in-process fallback envelopes for nanosecond-scale signal transport. | Carries model signals only; no order or trade transport is defined. |
-| **SIMD consensus kernels** | Provides vector-style consensus summaries for parallel confidence filtering, directional votes, weighted sums, and valid-lane counts. | Produces passive evidence; the canonical engine still performs auditable decisions. |
-| **FPGA/ASIC manifests** | Defines synthesis-compatible execution models for fixed-point streaming risk and mitigation scoring. | Hardware targets explicitly report `advisory_only = true` and `emits_orders = false`. |
-
-See [docs/architecture/performance_layer.md](docs/architecture/performance_layer.md) for integration guidance and hardware deployment constraints.
+The repository does not implement the proposed IPC, SIMD, FPGA, or ASIC
+interfaces described in the [performance-layer research note](docs/architecture/performance_layer.md).
+They are not integration options or verified acceleration capabilities.
+Current performance evidence is workload-specific; no repository-wide latency,
+memory, or throughput guarantee is established.
 
 ## Use Cases
 
@@ -674,7 +697,7 @@ See [docs/architecture/performance_layer.md](docs/architecture/performance_layer
 
 AILLE::AILLEEngine engine;
 std::vector<AILLE::ModelSignal> signals = get_your_model_predictions();
-AILLE::Decision decision = engine.makeDecision(signals);
+AILLE::Decision decision = engine.makeDecision(signals.data(), signals.size());
 ```
 
 ### Option 2: REST API Integration
@@ -685,7 +708,7 @@ For multi-language environments or microservices:
 ```bash
 ./setup_rest_api.sh  # Download dependencies
 make rest_api_server
-./rest_api_server    # Runs on 0.0.0.0:8080
+./rest_api_server    # Runs on 127.0.0.1:8080 (loopback only)
 ```
 
 **2. Make HTTP requests from any language:**
@@ -933,7 +956,7 @@ This target performs the following actions:
 2. Compiles all core runtime binaries: `demo`, `rest_api_server`, `websocket_server`, `dashboard_server`, `benchmark`, and `test_suite`.
 3. Automatically runs the complete unit-test suite to check covered framework invariants (the build will abort if any test fails).
 4. Populates a fresh `release/` directory containing all compiled binaries.
-2. Stamps the deployment version in `release/VERSION` (containing `25.0.1`).
+2. Stamps the current source baseline in `release/VERSION` (containing `25.0.2`); it does not publish a release.
 
 ### For Quantitative Researchers
 
@@ -1390,6 +1413,7 @@ This suite provides evidence for the tested deterministic properties; it does no
 
 | Milestone | Published / historical status | Engineering focus |
 |---|---|---|
+| [v25.0.2](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/releases/tag/V25.0.2) | December 1, 2026 | Dependency security and runtime maintenance |
 | [v25.0.1](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/releases/tag/v25.0.1) | November 19, 2026 | Foundation Integrity: UTC fallback clock correctness, audit JSON validation, synthetic regressions and version alignment |
 | [v25.0.0](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/releases/tag/v25.0.0) | November 3, 2026 | Trust-layer evidence, bounded execution contracts, durable intent, audit recovery and mathematical provenance |
 | [v24.0.1](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/releases/tag/v24.0.1) | October 13, 2026 | Execution and transport integrity hardening |

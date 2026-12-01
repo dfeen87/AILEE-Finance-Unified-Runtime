@@ -1,4 +1,11 @@
 # AILEE Unified Finance Runtime: V17 Unified Performance & Simulation Report
+
+> **Historical report:** the following latency and simulation figures are
+> archived author-reported results. They have not been independently
+> reproduced for the current source, and the full hardware/compiler/workload
+> provenance is not established. Treat the SLA wording as historical, not as a
+> current service-level commitment. Architecture and safety statements in this
+> archive are historical author claims, not current interface guarantees.
 **Version:** 17.0.0 (Master Runtime Config v4.1.0)
 **Date:** August 2026
 **Author:** AILEE Quantitative Engineering & Systems Architecture Team
@@ -7,15 +14,13 @@
 
 ## Executive Summary
 
-This report documents the empirical simulation, cross-layer master execution benchmarks, software runtime latency profiles, and multi-layer trade execution scenario findings for the **AILEE (AI-Load Integrity and Layered Evaluation) Unified Finance Runtime v17.0.0**.
+This archive records author-reported simulation and benchmark outputs for the historical **AILEE Unified Finance Runtime v17.0.0**. It does not certify the current implementation or establish a deployment suitability claim.
 
 Version 17 represents the complete unification of the entire AILEE architectural stack into a single, deterministic master execution runtime. By combining **Layer 19 (Unified Cohesive Runtime & Resiliency Engine)** with **Layer 18 (WaveNativeFinanceStream — WNFS)**, **Layer 17 (Real-Time Chart Intelligence & Environment Diagnostics)**, **Layer 16 (Anomaly Detection)**, **Layer 15 (Deformable Membrane & Compute-Aware Governor)**, **Layer 14 (Meta-Governance Lock)**, **Layer 13 (Stress-Regime Override)**, and lower-level governance layers (1–12), AILEE v17.0.0 delivers an ultra-low-latency, fail-closed financial decision engine with zero dynamic heap allocations during runtime operations.
 
-### Key Performance Findings
-- **Sub-Microsecond C++ Master Cycle Latency**: Under 250,000 continuous master execution cycles, the C++ Layer 19 master orchestrator achieves a median **p50 latency of 66.00 ns** and a **p99 latency of 170.00 ns**, comfortably beating the strict SLA targets of $< 350\text{ ns}$ (p50) and $< 900\text{ ns}$ (p99).
-- **Core Decision Engine Throughput**: The underlying C++ zero-allocation engine maintains a decision throughput of **1,580,720 decisions per second** ($1.58\text{M decisions/sec}$) with a median **p50 latency of 360.86 ns** and **p99 latency of 403.03 ns**.
-- **Python Master Runtime Simulation Performance**: In Python kernel simulations across 100,000 master cycles with synthetic fault injections, the runtime maintains a mean cycle execution time of **7.352 µs** and a **p50 latency of 6.256 µs**.
-- **Deterministic Multi-Layer Resiliency & Fail-Closed Escalation**: Automatic atomic fault escalation guarantees that any stream degradation (WNFS out-of-order/gap detection), liquidity anomaly (Layer 16), or reconciliation residual breach (Layer 14) instantly shifts the system into **`STRESS_OVERRIDE`** (CRISIS mode) or **`META_LOCKED`** status, halting ungoverned execution within sub-microsecond timescales.
+### Archived Author-Reported Findings
+
+The figures below are historical outputs, not current measurements or SLAs. The report does not include sufficient raw samples, source revision, hardware model, or full compiler configuration to independently reproduce the results. Its architecture and escalation descriptions do not establish that every listed layer is currently implemented or that advisory state authorizes or blocks execution.
 
 ---
 
@@ -208,10 +213,10 @@ The Spire interface (`aillee_spire::get_unified_runtime_advisory()`) provides re
 
 ---
 
-## 5. Institutional Conclusion & Operational Recommendations
+## 5. Historical Conclusion (Not an Operational Recommendation)
 
-The empirical simulation and performance benchmark results confirm that the **AILEE Unified Finance Runtime v17.0.0** is fully ready for high-frequency, low-latency institutional deployment:
+The historical simulation and benchmark outputs do not establish readiness for institutional deployment, high-frequency trading, profitability, or complete execution safety. They should not be used as current operational recommendations:
 
-1. **Unrivaled Execution Speed**: Microsecond/sub-microsecond execution profile (**p50: 66 ns master cycle, 360 ns core decision throughput**) ensures AILEE operates well within ultra-high-frequency execution windows.
-2. **Fail-Closed Resiliency**: Complete structural unification across all 19 layers eliminates ungoverned execution states, automatically enforcing hard capital freezes upon market stress or telemetry degradation.
-3. **Deterministic Memory Model**: Strict 64-byte alignment and dynamic allocation avoidance ensure zero-garbage-collection jitter and consistent tail latencies under high market volatility.
+1. The archived latency figures are environment-specific claims without sufficient provenance for comparison or service-level commitments.
+2. Governance and execution authorization must be evaluated using current code, tests, and documented contracts; these historical descriptions do not prove a system-wide lock.
+3. Alignment and allocation claims require verification against the relevant current code paths and target platform.

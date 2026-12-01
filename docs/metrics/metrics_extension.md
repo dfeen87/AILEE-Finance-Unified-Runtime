@@ -65,7 +65,7 @@ The metrics collector is independent of the engine and can be owned by:
 After each AILLE decision:
 
 ```cpp
-AILLE::Decision decision = engine.makeDecision(signals);
+AILLE::Decision decision = engine.makeDecision(signals.data(), signals.size());
 
 // Observe (read-only)
 metrics.observeDecision(decision);

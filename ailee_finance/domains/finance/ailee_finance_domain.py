@@ -1,5 +1,5 @@
 """
-AILEE Finance Domain Module - Version 25.0.1
+AILEE Finance Domain Module - Version 25.0.2
 Implements SELL Governance evaluation pipeline, decision structure, governance level thresholds,
 and audit logging.
 """
@@ -100,7 +100,7 @@ class AileeFinanceDomain:
     """
     AILEE Finance Domain logic evaluator
     """
-    VERSION = "25.0.1"
+    VERSION = "25.0.2"
 
     def __init__(self, log_path="logs/ailee_finance_sell_audit.log", hft_bias_config=None):
         self.log_path = log_path

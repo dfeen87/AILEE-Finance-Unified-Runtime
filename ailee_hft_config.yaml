@@ -1,4 +1,4 @@
-version: "25.0.1"
+version: "25.0.2"
 hft_bias:
   enabled: true
   bullishness_mode: "STANDARD"

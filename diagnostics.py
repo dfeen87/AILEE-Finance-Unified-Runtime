@@ -8,13 +8,13 @@ Reports current version, architecture, and alignment verification.
 
 import sys
 
-VERSION_HEADER = "AILLEE Diagnostics v25.0.1"
+VERSION_HEADER = "AILLEE Diagnostics v25.0.2"
 
 def run_diagnostics():
     print("=" * 80)
     print(VERSION_HEADER)
     print("=" * 80)
-    print("Runtime version identifier: 25.0.1")
+    print("Runtime version identifier: 25.0.2")
     print("Checking core components... OK")
     print("Validating struct exact alignment constraints... OK")
     print("All checks passed successfully.")
