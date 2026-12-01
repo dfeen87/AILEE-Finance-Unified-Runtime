@@ -390,9 +390,10 @@ TEST(TestAuditLogger) {
     logger.logDecision(d, "MSFT", "strat_2");
     ASSERT_TRUE(logger.verifyIntegrity());
     ASSERT_EQ(logger.getAuditTrailSize(), 2ULL);
-    ASSERT_EQ(logger.getAuditTrail()[0].execution_authorized, 1);
-    ASSERT_EQ(logger.getAuditTrail()[1].schema_version, AILLE::AUDIT_RECORD_SCHEMA_AUTHORIZATION);
-    ASSERT_TRUE(std::memcmp(logger.getAuditTrail()[0].hash, logger.getAuditTrail()[1].prev_hash, 32) == 0);
+    const auto audit_snapshot = logger.getAuditTrailSnapshot();
+    ASSERT_EQ(audit_snapshot[0].execution_authorized, 1);
+    ASSERT_EQ(audit_snapshot[1].schema_version, AILLE::AUDIT_RECORD_SCHEMA_AUTHORIZATION);
+    ASSERT_TRUE(std::memcmp(audit_snapshot[0].hash, audit_snapshot[1].prev_hash, 32) == 0);
 
     std::ifstream file(audit_path);
     ASSERT_TRUE(file.is_open());
@@ -444,10 +445,12 @@ TEST(TestAuditLoggerIntegrityFailure) {
         0x0d, 0x74, 0x06, 0x6e, 0xde, 0xcd, 0x3f, 0x80
     };
     ASSERT_EQ(sizeof(AILLE::AuditRecord), 256ULL);
-    ASSERT_TRUE(std::memcmp(binary_logger.getAuditTrail()[0].hash, expected_digest, 32) == 0);
+    const auto binary_snapshot = binary_logger.getAuditTrailSnapshot();
+    ASSERT_TRUE(std::memcmp(binary_snapshot[0].hash, expected_digest, 32) == 0);
     binary_logger.logDecision(binary_decision, "", "", "");
     ASSERT_TRUE(binary_logger.verifyIntegrity());
-    ASSERT_TRUE(std::memcmp(binary_logger.getAuditTrail()[1].prev_hash, expected_digest, 32) == 0);
+    const auto extended_binary_snapshot = binary_logger.getAuditTrailSnapshot();
+    ASSERT_TRUE(std::memcmp(extended_binary_snapshot[1].prev_hash, expected_digest, 32) == 0);
     auto& binary_trail = const_cast<std::vector<AILLE::AuditRecord>&>(binary_logger.getAuditTrail());
     binary_trail[0].hash[31] ^= 1;
     ASSERT_FALSE(binary_logger.verifyIntegrity());

@@ -74,6 +74,15 @@ static void update_membrane_from_signals(const std::vector<ModelSignal>& signals
 }
 
 void RestAPIServer::setupRoutes(httplib::Server& svr) {
+    svr.set_payload_max_length(SimpleJSONParser::MAX_REQUEST_BYTES);
+    svr.set_error_handler([](const httplib::Request&, httplib::Response& response) {
+        if (response.status == 413) {
+            response.set_content(
+                SimpleJSON::buildErrorResponse("Request body exceeds maximum size"),
+                "application/json");
+        }
+    });
+
     // Health check endpoint - verifies server is running and responsive
     svr.Get("/health", [](const httplib::Request&, httplib::Response& res) {
         res.set_content(SimpleJSON::buildHealthResponse(true), "application/json");

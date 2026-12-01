@@ -95,9 +95,13 @@ bool WebSocketServer::startAsync() {
 void WebSocketServer::run() {
     WsServerImpl* impl = static_cast<WsServerImpl*>(server_ptr_);
     try {
-        impl->server.listen(port_);
+        const auto address =
+            websocketpp::lib::asio::ip::tcp::endpoint(
+                websocketpp::lib::asio::ip::address_v4::loopback(),
+                static_cast<unsigned short>(port_));
+        impl->server.listen(address);
         impl->server.start_accept();
-        std::cout << "WebSocket Server listening on port " << port_ << "...\n";
+        std::cout << "WebSocket Server listening on 127.0.0.1:" << port_ << "...\n";
         impl->server.run();
     } catch (const websocketpp::exception& e) {
         std::cerr << "WebSocket exception: " << e.what() << "\n";

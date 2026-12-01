@@ -2,6 +2,7 @@
 set -e
 
 echo "=== AILLE Framework WebSocket Setup ==="
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 mkdir -p external
 
 WEBSOCKETPP_VERSION="0.8.2"
@@ -21,6 +22,20 @@ if [ ! -f "external/websocketpp/websocketpp/config/asio_no_tls.hpp" ]; then
     mv external/.websocketpp.tmp external/websocketpp
 else
     echo "websocketpp ${WEBSOCKETPP_VERSION} already exists."
+fi
+
+# WebSocket++ 0.8.2 spells several template constructors with template-ids,
+# which GCC rejects in C++20. Apply the compatibility patch idempotently.
+websocketpp_dir="$repo_root/external/websocketpp"
+compat_patch="$repo_root/patches/websocketpp-cxx20.patch"
+if git -C "$websocketpp_dir" apply --reverse --check "$compat_patch" >/dev/null 2>&1; then
+    echo "WebSocket++ C++20 compatibility patch already applied."
+elif git -C "$websocketpp_dir" apply --check "$compat_patch" >/dev/null 2>&1; then
+    git -C "$websocketpp_dir" apply "$compat_patch"
+    echo "Applied WebSocket++ C++20 compatibility patch."
+else
+    echo "Unable to apply WebSocket++ C++20 compatibility patch." >&2
+    exit 1
 fi
 
 # Download standalone ASIO (websocketpp can use it instead of boost)

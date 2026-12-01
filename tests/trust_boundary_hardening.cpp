@@ -477,17 +477,20 @@ void durable_audit() {
         AILLE::AuditLogger legacy(legacy_path);
         require(legacy.getAuditTrailSize() == 1 && legacy.verifyIntegrity(),
                 "historical V1 audit chain no longer verifies");
-        require(legacy.getAuditTrail()[0].schema_version == AILLE::AUDIT_RECORD_SCHEMA_LEGACY,
+        auto records = legacy.getAuditTrailSnapshot();
+        require(records[0].schema_version == AILLE::AUDIT_RECORD_SCHEMA_LEGACY,
                 "historical authorization was not preserved as unknown");
         legacy.logDecision(authorized_decision, "SPY", "test");
-        require(legacy.getAuditTrail()[1].execution_authorized == 1 && legacy.verifyIntegrity(),
+        records = legacy.getAuditTrailSnapshot();
+        require(records[1].execution_authorized == 1 && legacy.verifyIntegrity(),
                 "V2 authorization evidence was not included in the hash chain");
     }
     {
         AILLE::AuditLogger recovered(legacy_path);
+        const auto records = recovered.getAuditTrailSnapshot();
         require(recovered.getAuditTrailSize() == 2 && recovered.verifyIntegrity() &&
-                recovered.getAuditTrail()[0].schema_version == AILLE::AUDIT_RECORD_SCHEMA_LEGACY &&
-                recovered.getAuditTrail()[1].execution_authorized == 1,
+                records[0].schema_version == AILLE::AUDIT_RECORD_SCHEMA_LEGACY &&
+                records[1].execution_authorized == 1,
                 "mixed legacy/V2 audit recovery lost authorization semantics");
     }
     std::ifstream legacy_csv(legacy_path);
@@ -537,6 +540,51 @@ void canonical_math() {
     const auto malformed=AILLE::Math::calculate_hft_delta_v(1,1,0,0,&tick,1,1e-6f,&valid);
     require(!valid && malformed==0,"legacy invalid numeric evidence promoted");
 }
+
+void concurrent_audit_snapshot() {
+    AILLE::AuditLogger logger;
+    AILLE::Decision decision;
+    decision.status = AILLE::DECISION_VALID;
+    decision.final_value = 0.1f;
+    decision.confidence = 0.5f;
+
+    constexpr int writer_count = 4;
+    constexpr int writes_per_thread = 250;
+    std::atomic<int> writers_remaining{writer_count};
+    std::atomic<bool> invalid_snapshot{false};
+    std::vector<std::thread> writers;
+    writers.reserve(writer_count);
+    for (int writer = 0; writer < writer_count; ++writer) {
+        writers.emplace_back([&]() {
+            for (int i = 0; i < writes_per_thread; ++i) {
+                logger.logDecision(decision, "TEST", "snapshot");
+            }
+            writers_remaining.fetch_sub(1, std::memory_order_release);
+        });
+    }
+
+    std::thread reader([&]() {
+        while (writers_remaining.load(std::memory_order_acquire) != 0) {
+            const auto snapshot = logger.getAuditTrailSnapshot();
+            for (size_t i = 0; i < snapshot.size(); ++i) {
+                if (snapshot[i].decision_id != i + 1) {
+                    invalid_snapshot.store(true, std::memory_order_relaxed);
+                    return;
+                }
+            }
+        }
+    });
+
+    for (auto& writer : writers) writer.join();
+    reader.join();
+
+    const auto snapshot = logger.getAuditTrailSnapshot();
+    require(!invalid_snapshot.load(std::memory_order_relaxed),
+            "concurrent audit snapshot observed a partial or reordered trail");
+    require(snapshot.size() == writer_count * writes_per_thread &&
+            logger.verifyIntegrity(),
+            "concurrent audit append/read lost or corrupted records");
+}
 }
 
 int main(int argc, char** argv) {
@@ -547,7 +595,7 @@ int main(int argc, char** argv) {
         {"bound_governance", bound_governance},
         {"concurrent_governance", concurrent_governance},
         {"native_governance", native_governance}, {"unified_replay", unified_replay},
-        {"durable_audit", durable_audit},
+        {"durable_audit", durable_audit}, {"audit_snapshot", concurrent_audit_snapshot},
         {"canonical_math", canonical_math},
     };
     int failed = 0;

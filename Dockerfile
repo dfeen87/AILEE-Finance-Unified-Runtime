@@ -9,9 +9,7 @@ RUN apt-get update \
         libssl-dev \
         curl \
         git \
-        python3-dev \
-        python3-pip \
-        python3-pytest \
+        python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
@@ -28,7 +26,6 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
         ca-certificates \
-        libpython3.11 \
         libssl3 \
         make \
     && rm -rf /var/lib/apt/lists/* \
@@ -51,6 +48,5 @@ RUN mkdir -p /repro && chown ailee:ailee /repro \
     && chmod 0555 /usr/local/bin/docker-entrypoint.sh
 
 USER ailee
-EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["make", "test"]

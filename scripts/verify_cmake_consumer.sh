@@ -9,7 +9,7 @@ mkdir -p "$scratch_dir/consumer"
 cat > "$scratch_dir/consumer/CMakeLists.txt" <<'EOF'
 cmake_minimum_required(VERSION 3.15)
 project(ExternalConsumer LANGUAGES CXX)
-find_package(AILLE 25.0.1 CONFIG REQUIRED)
+find_package(AILLE 25.0.2 CONFIG REQUIRED)
 add_executable(consumer main.cpp)
 target_link_libraries(consumer PRIVATE AILLE::aille)
 EOF
@@ -17,7 +17,21 @@ cat > "$scratch_dir/consumer/main.cpp" <<'EOF'
 #include <aille.hpp>
 #include <extensions/aille_volume_advisory.hpp>
 #include <extensions/v7_execution_pipeline.hpp>
+#include <ailee_plugins/PluginRegistry.hpp>
 #include <cmath>
+#include <memory>
+
+class ExternalMarketData final : public AILLE::Plugins::IMarketDataSource {
+public:
+    std::string name() const override { return "external-consumer"; }
+    std::vector<AILLE::ModelSignal> getCandles(const std::string&, int, int) override {
+        return {};
+    }
+    AILLE::ModelSignal getLatestPrice(const std::string&) override {
+        return AILLE::ModelSignal(0.1f, 0.9f, 7);
+    }
+};
+
 int main() {
     AILLE::AILLEEngine engine;
     AILLE::VolumeState volume;
@@ -41,6 +55,14 @@ int main() {
         consensus.update_confidence(0.0);
     }
     if (!consensus.validate_signal(0.40) || consensus.validate_signal(0.30)) return 6;
+
+    auto& registry = AILLE::Plugins::PluginRegistry::instance();
+    registry.registerMarketData("external-consumer", [] {
+        return std::make_unique<ExternalMarketData>();
+    });
+    const auto source = registry.createMarketData("external-consumer");
+    if (!source || source->name() != "external-consumer" ||
+        source->getLatestPrice("TEST").model_id != 7) return 8;
     return 0;
 }
 EOF
@@ -54,5 +76,5 @@ for mode in Debug Release; do
         -DCMAKE_BUILD_TYPE="$mode" -DCMAKE_PREFIX_PATH="$scratch_dir/relocated-$mode"
     "$cmake_cmd" --build "$scratch_dir/consumer-$mode" --parallel 2
     "$scratch_dir/consumer-$mode/consumer"
-    printf 'CMake %s installed and relocated consumer passed\n' "$mode"
+    printf 'CMake %s installed and relocated core/plugin consumer passed\n' "$mode"
 done

@@ -6,6 +6,8 @@
  */
 
 #include "aille.hpp"
+#include "unified_server_request.hpp"
+#include <algorithm>
 #include <iostream>
 #include <atomic>
 #include <thread>
@@ -15,6 +17,7 @@
 #include <mutex>
 #include <vector>
 #include <string>
+#include <sstream>
 
 // httplib (expected in external/)
 #include "httplib.h"
@@ -34,12 +37,14 @@ public:
 // Simple WebSocket broadcast wrapper
 class WebSocketHub {
 public:
-    void addClient(httplib::WebSocket* ws) {
+    using WebSocket = httplib::ws::WebSocket;
+
+    void addClient(WebSocket* ws) {
         std::lock_guard<std::mutex> lock(mtx_);
         clients_.push_back(ws);
     }
 
-    void removeClient(httplib::WebSocket* ws) {
+    void removeClient(WebSocket* ws) {
         std::lock_guard<std::mutex> lock(mtx_);
         clients_.erase(
             std::remove(clients_.begin(), clients_.end(), ws),
@@ -58,7 +63,26 @@ public:
 
 private:
     std::mutex mtx_;
-    std::vector<httplib::WebSocket*> clients_;
+    std::vector<WebSocket*> clients_;
+};
+
+class WebSocketClientRegistration {
+public:
+    WebSocketClientRegistration(WebSocketHub& hub, WebSocketHub::WebSocket& socket)
+        : hub_(hub), socket_(socket) {
+        hub_.addClient(&socket_);
+    }
+
+    ~WebSocketClientRegistration() {
+        hub_.removeClient(&socket_);
+    }
+
+    WebSocketClientRegistration(const WebSocketClientRegistration&) = delete;
+    WebSocketClientRegistration& operator=(const WebSocketClientRegistration&) = delete;
+
+private:
+    WebSocketHub& hub_;
+    WebSocketHub::WebSocket& socket_;
 };
 
 // Global control flags
@@ -97,29 +121,6 @@ std::string decision_to_json(const AILLE::Decision& d) {
     oss << "\"reasoning\":\"" << d.reasoning << "\"";
     oss << "}";
     return oss.str();
-}
-
-// Simple helper: build a dummy ModelSignal vector from query params
-std::vector<AILLE::ModelSignal> build_signals_from_request(const httplib::Request& req) {
-    std::vector<AILLE::ModelSignal> signals;
-
-    // Example: ?value=0.1&confidence=0.9&model_id=1
-    float value = 0.0f;
-    float conf = 0.5f;
-    int model_id = 0;
-
-    if (req.has_param("value")) {
-        value = std::stof(req.get_param_value("value"));
-    }
-    if (req.has_param("confidence")) {
-        conf = std::stof(req.get_param_value("confidence"));
-    }
-    if (req.has_param("model_id")) {
-        model_id = std::stoi(req.get_param_value("model_id"));
-    }
-
-    signals.emplace_back(value, conf, model_id);
-    return signals;
 }
 
 // Hotpath demo: generate synthetic signals and run through engine
@@ -179,15 +180,31 @@ int main(int argc, char* argv[]) {
 
     // REST server
     httplib::Server rest;
+    rest.set_payload_max_length(AILLE::SimpleJSONParser::MAX_REQUEST_BYTES);
+    rest.set_error_handler([](const httplib::Request&, httplib::Response& response) {
+        if (response.status == 413) {
+            response.set_content(
+                AILLE::SimpleJSON::buildErrorResponse("Request body exceeds maximum size"),
+                "application/json");
+        }
+    });
 
     // Decision endpoint
     rest.Post("/decision", [&](const httplib::Request& req, httplib::Response& res) {
-        auto signals = build_signals_from_request(req);
+        std::vector<AILLE::ModelSignal> signals;
+        if (!AILLE::examples::buildSignalsFromRequest(req, signals)) {
+            res.status = 400;
+            res.set_content(
+                AILLE::SimpleJSON::buildErrorResponse(
+                    "Expected one complete signal JSON array or value/confidence query parameters"),
+                "application/json");
+            return;
+        }
         auto decision = engine.makeDecision(signals.data(), signals.size());
 
         // Metrics + audit + telemetry
         metrics.recordDecision(decision);
-        logger.log(decision);
+        logger.logDecision(decision, "UNIFIED", "unified_server");
 
         auto payload = decision_to_json(decision);
         ws_hub.broadcast(payload); // WebSocket streaming
@@ -221,7 +238,7 @@ int main(int argc, char* argv[]) {
         (void)req;
         auto decision = run_hotpath_demo(engine);
         metrics.recordDecision(decision);
-        logger.log(decision);
+        logger.logDecision(decision, "UNIFIED", "unified_server_hotpath");
         auto payload = decision_to_json(decision);
         ws_hub.broadcast(payload);
         res.set_content(payload, "application/json");
@@ -239,22 +256,12 @@ int main(int argc, char* argv[]) {
     // WebSocket server (using httplib's built-in WS)
     httplib::Server ws_server;
 
-    ws_server.set_ws_endpoint("/stream", [&](const httplib::Request& req,
-                                             httplib::Response& res,
-                                             httplib::WebSocket& ws) {
+    ws_server.WebSocket("/stream", [&](const httplib::Request& req,
+                                      httplib::ws::WebSocket& ws) {
         (void)req;
-        (void)res;
-
-        ws_hub.addClient(&ws);
-
-        ws.on_message = [&](const std::string& msg) {
-            // Echo or handle control messages if desired
-            (void)msg;
-        };
-
-        ws.on_close = [&]() {
-            ws_hub.removeClient(&ws);
-        };
+        WebSocketClientRegistration registration(ws_hub, ws);
+        std::string message;
+        while (ws.read(message)) {}
     });
 
     std::cout << "REST listening on " << host << ":" << rest_port << "\n";

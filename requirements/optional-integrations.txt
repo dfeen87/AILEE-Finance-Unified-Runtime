@@ -1,0 +1,8 @@
+# Optional application/integration utilities retained for existing workflows.
+requests==2.34.2
+urllib3==2.8.0
+simplejson==4.3.0
+flask==3.1.3
+jinja2==3.1.6
+click==8.5.1
+python-dotenv==1.2.4

@@ -36,6 +36,7 @@
 
 #define AILLE_MAX_MODELS 64
 #define AILLE_MAX_FALLBACK_WINDOW 256
+inline constexpr float AILLE_MAX_SIGNAL_VALUE = 1e6f;
 
 namespace AILLE {
 
@@ -43,10 +44,10 @@ namespace AILLE {
 // VERSION
 // ============================================================================
 
-constexpr const char* AILLE_VERSION = "25.0.1";
+constexpr const char* AILLE_VERSION = "25.0.2";
 constexpr int AILLE_VERSION_MAJOR = 25;
 constexpr int AILLE_VERSION_MINOR = 0;
-constexpr int AILLE_VERSION_PATCH = 1;
+constexpr int AILLE_VERSION_PATCH = 2;
 
 // ============================================================================
 // ADVISORY FORWARD STRUCTS
@@ -554,7 +555,7 @@ public:
 
 class AILLEEngine {
 private:
-    static constexpr float MAX_SIGNAL_VALUE = 1e6f;
+    static constexpr float MAX_SIGNAL_VALUE = AILLE_MAX_SIGNAL_VALUE;
 
     AILLEConfig config;
     mutable std::mutex engine_mtx_;
@@ -1149,7 +1150,10 @@ public:
     bool verifyIntegrity() const;
     void generateReport(const std::string& output_file, uint64_t start_ns, uint64_t end_ns) const;
     size_t getAuditTrailSize() const;
+    // Legacy borrowed view. It is not synchronized and must not be used while
+    // the logger can be mutated; use getAuditTrailSnapshot() for safe reads.
     const std::vector<AuditRecord>& getAuditTrail() const;
+    std::vector<AuditRecord> getAuditTrailSnapshot() const;
 };
 
 } // namespace AILLE

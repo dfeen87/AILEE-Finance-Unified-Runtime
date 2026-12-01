@@ -623,4 +623,9 @@ const std::vector<AuditRecord>& AuditLogger::getAuditTrail() const {
     return audit_trail;
 }
 
+std::vector<AuditRecord> AuditLogger::getAuditTrailSnapshot() const {
+    std::lock_guard<std::recursive_mutex> lock(audit_mtx_);
+    return audit_trail;
+}
+
 } // namespace AILLE
