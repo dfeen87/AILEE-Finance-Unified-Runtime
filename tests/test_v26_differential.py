@@ -95,6 +95,7 @@ def test_native_python_sell_consensus_differential(native_driver):
             assert native == expected == 0.0, detail
         elif 0.0 < expected < 1e-100:
             # Do not let a large absolute tolerance hide tiny positive values.
+            assert native > 0.0, detail
             assert abs(native - expected) <= max(8 * math.ulp(expected), 1e-12 * expected), detail
         else:
             assert math.isclose(native, expected, rel_tol=1e-12, abs_tol=2e-14), detail
