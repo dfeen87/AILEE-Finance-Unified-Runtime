@@ -6,7 +6,7 @@ details. All inputs are synthetic; no broker or network is involved.
 import itertools
 import math
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event, Lock
 
 import pytest
 
@@ -68,8 +68,29 @@ def test_safety_veto_dominates_positive_authorization(kill, hardware, strict):
 
 
 def test_concurrent_replay_allows_at_most_one_cycle():
-    op = UnifiedRuntimeOperator()
+    class BlockingMetadataContext:
+        def __init__(self):
+            self.block_metadata = False
+            self.read_count = 0
+            self.read_lock = Lock()
+            self.concurrent_read = Event()
+
+        @property
+        def metadata(self):
+            if self.block_metadata:
+                with self.read_lock:
+                    self.read_count += 1
+                    is_first_read = self.read_count == 1
+                    if self.read_count == 2:
+                        self.concurrent_read.set()
+                if is_first_read:
+                    self.concurrent_read.wait(timeout=1)
+            return {}
+
+    context = BlockingMetadataContext()
+    op = UnifiedRuntimeOperator(context=context)
     op.execute({"cycle_sequence_id": 0, "timestamp_ns": 1, "meta_execution_ready": True})
+    context.block_metadata = True
     workers = 8
     barrier = Barrier(workers)
 
