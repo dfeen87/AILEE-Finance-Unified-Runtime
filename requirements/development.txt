@@ -5,4 +5,4 @@ setuptools>=84.2.1
 wheel>=0.48.0
 # The project declares CMake 3.15 as its minimum; compatible newer releases
 # remain preferred by the normal pip resolver.
-cmake>=3.15
+cmake>=4.5.1
