@@ -8,7 +8,7 @@ import ailee_finance
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_VERSION = "26.0.0"
+EXPECTED_VERSION = "26.1.0"
 
 
 def test_active_release_metadata_is_consistent():

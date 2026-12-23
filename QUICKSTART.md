@@ -98,6 +98,13 @@ Review [REST API boundaries](docs/api/REST_API.md) before exposing any service.
 Never use a live brokerage account or execute real financial transactions as
 part of this quick start.
 
+## Synthetic scenario charts
+
+The batch scenario runner (`PYTHONPATH=. python scripts/run_all_scenarios.py`)
+writes CSV/JSON data and self-contained SVG charts to `data/` and `plots/`.
+The renderer uses the Python standard library rather than Matplotlib/Pillow.
+The report generator links new SVG outputs; historical PNG reports are preserved.
+
 ## Further reading
 
 - [CMake SDK and installed plugin guide](docs/api/plugin_guide.md)

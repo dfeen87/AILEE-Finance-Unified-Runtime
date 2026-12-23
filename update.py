@@ -3,12 +3,12 @@
 # Licensed under the MIT License.
 """AILLE framework update metadata preview.
 
-Version 26.0.0 is the source release candidate; no updater payload is
+Version 26.1.0 is the source release candidate; no updater payload is
 published.
 This utility reports status; it does not download or install updates.
 """
 
-VERSION = "26.0.0"
+VERSION = "26.1.0"
 FALLBACK_URL = None
 
 

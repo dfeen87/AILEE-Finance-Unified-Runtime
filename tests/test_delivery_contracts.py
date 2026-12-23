@@ -37,8 +37,9 @@ def test_wheel_contains_runtime_and_works_without_dev_dependencies(tmp_path):
         assert "ailee_finance/core_min.py" in names
         assert "core/finance_kernel/kernel_config.py" in names
         assert not any(name.startswith(("tests/", "src/", "agents.py", "market_sim.py")) for name in names)
+        expected_version = (ROOT / "release" / "VERSION").read_text().strip()
         metadata = archive.read(next(name for name in names if name.endswith(".dist-info/METADATA"))).decode()
-        assert "Version: 26.0.0" in metadata.splitlines()
+        assert f"Version: {expected_version}" in metadata.splitlines()
         assert "Requires-Dist: pytest" not in metadata
         archive.extractall(installed)
     # -I -S excludes the checkout, PYTHONPATH, user site, and installed test dependencies.
@@ -50,7 +51,7 @@ import ailee_finance
 from ailee_finance.core_min import AileeFinanceTrustPipeline
 from core.finance_kernel import FinanceKernelConfig
 from core.finance_kernel.kernel_errors import KernelConfigurationError
-if ailee_finance.__version__ != '26.0.0':
+if ailee_finance.__version__ != sys.argv[2]:
     raise RuntimeError('incorrect wheel version')
 FinanceKernelConfig()
 pipeline = AileeFinanceTrustPipeline()
@@ -92,7 +93,7 @@ else:
     consumer_command = [sys.executable, "-I", "-S"]
     if sys.flags.optimize:
         consumer_command.append("-O")
-    subprocess.run(consumer_command + ["-c", script, str(installed)], cwd=tmp_path, check=True)
+    subprocess.run(consumer_command + ["-c", script, str(installed), expected_version], cwd=tmp_path, check=True)
 
 
 def test_docker_context_excludes_nested_secrets_and_keeps_build_inputs(tmp_path):

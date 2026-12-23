@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AILEE Finance Unified Runtime V20 — Institutional Terminal</title>
+    <title>AILEE Finance Decision Assurance Studio V26.1.0 — Offline Research Terminal</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body class="theme-dark">
@@ -13,8 +13,8 @@
         <!-- TOP-LEVEL UNIFIED RUNTIME DASHBOARD / HEADER -->
         <header class="terminal-header">
             <div class="header-brand">
-                <div class="brand-title">AILEE FINANCE <span class="v-tag">V26.0.0</span></div>
-                <div class="brand-subtitle">UNIFIED RUNTIME • 19-LAYER DETERMINISTIC GOVERNANCE ENGINE</div>
+                <div class="brand-title">AILEE FINANCE <span class="v-tag">V26.1.0</span> <span class="badge badge-scope">OFFLINE RESEARCH STUDIO • ZERO BROKERAGE</span></div>
+                <div class="brand-subtitle">DECISION ASSURANCE STUDIO • 19-LAYER DETERMINISTIC GOVERNANCE ENGINE</div>
             </div>
 
             <div class="header-status-bar">
@@ -31,16 +31,20 @@
                     <span id="metaGovBadge" class="badge badge-ok">EXECUTION_READY</span>
                 </div>
                 <div class="status-metric">
-                    <span class="metric-label">LATENCY (P50 / P99)</span>
+                    <span class="metric-label">LATENCY (P50 / P99) <span id="headerLatencyProv" class="prov-pill prov-simulated">SIMULATED</span></span>
                     <span id="headerLatencyVal" class="metric-val">84.7 ns / 890 ns</span>
                 </div>
                 <div class="status-metric">
-                    <span class="metric-label">THROUGHPUT</span>
+                    <span class="metric-label">THROUGHPUT <span id="headerThroughputProv" class="prov-pill prov-simulated">SIMULATED</span></span>
                     <span id="headerThroughputVal" class="metric-val">1,592,400 ops/s</span>
                 </div>
                 <div class="status-metric">
-                    <span class="metric-label">ALLOCATION SCALE</span>
+                    <span class="metric-label">ALLOCATION SCALE <span id="headerAllocProv" class="prov-pill prov-simulated">SIMULATED</span></span>
                     <span id="headerAllocVal" class="metric-val">1.000x</span>
+                </div>
+                <div class="status-metric">
+                    <span class="metric-label">LIVE BROKERAGE <span id="headerBrokerProv" class="prov-pill prov-unavailable">UNAVAILABLE</span></span>
+                    <span id="headerBrokerVal" class="metric-val status-muted">OFFLINE</span>
                 </div>
             </div>
 
@@ -66,12 +70,153 @@
                     </select>
                 </div>
 
-                <button id="streamToggleBtn" class="btn btn-primary btn-sm">STREAM: LIVE WS</button>
-
+                <button id="streamToggleBtn" class="btn btn-secondary btn-sm">STREAM: OFFLINE</button>
                 <button id="sandboxTriggerBtn" class="btn btn-warning btn-sm">DEV LAB</button>
                 <div class="clock-display" id="systemClock">00:00:00.000 UTC</div>
             </div>
         </header>
+
+        <!-- SEEDED SCENARIO & COUNTERFACTUAL CONTROL BAR -->
+        <section class="studio-control-bar">
+            <div class="studio-control-group">
+                <label class="ctrl-label" for="studioSeedInput">SEED:</label>
+                <input id="studioSeedInput" type="number" min="0" max="4294967295" value="42" class="studio-input-num">
+                <label class="ctrl-label" for="studioPolicyASelect">POLICY A:</label>
+                <select id="studioPolicyASelect" class="bullishness-select">
+                    <option value="baseline_v1" selected>baseline_v1</option>
+                    <option value="strict_v2">strict_v2</option>
+                </select>
+                <label class="ctrl-label" for="studioPolicyBSelect">POLICY B:</label>
+                <select id="studioPolicyBSelect" class="bullishness-select">
+                    <option value="baseline_v1">baseline_v1</option>
+                    <option value="strict_v2" selected>strict_v2</option>
+                </select>
+                <label class="ctrl-label" for="studioLiquidityRegimeSelect">LIQUIDITY:</label>
+                <select id="studioLiquidityRegimeSelect" class="bullishness-select">
+                    <option value="DEEP">DEEP</option>
+                    <option value="NORMAL" selected>NORMAL</option>
+                    <option value="THIN">THIN</option>
+                    <option value="CRISIS">CRISIS</option>
+                </select>
+                <button id="btnReplayScenario" class="btn btn-primary btn-xs">REPLAY SCENARIO</button>
+            </div>
+
+            <div class="studio-control-group fault-toggles">
+                <span class="ctrl-label">COMPOUND FAILURES:</span>
+                <label class="toggle-chip"><input type="checkbox" id="toggleStaleData"> Stale Data</label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleFeedDivergence"> Feed Divergence</label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleLiquidityDrop"> Liquidity Drop</label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleDelayedAck"> Delayed Ack</label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleDuplicateEvents"> Duplicate Events</label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleSimulatedRestart"> Simulated Restart</label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleWnfsGap"> WNFS Gap</label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleCrisisOverride"> Crisis Override</label>
+            </div>
+
+            <div class="studio-control-group export-actions">
+                <span id="studioSourceBadge" class="prov-pill prov-simulated">SOURCE: SIMULATED FIXTURE</span>
+                <input type="file" id="runtimeBundleFileInput" accept=".json,application/json" style="display:none;">
+                <button id="btnLoadRuntimeBundle" class="btn btn-secondary btn-xs">LOAD RUNTIME JSON</button>
+                <button id="btnExportBundleJson" class="btn btn-primary btn-xs">EXPORT JSON</button>
+                <button id="btnExportReportMd" class="btn btn-success btn-xs">EXPORT MD</button>
+                <button id="btnExportReportHtml" class="btn btn-warning btn-xs">EXPORT HTML</button>
+            </div>
+        </section>
+
+        <!-- DECISION ASSURANCE STUDIO INTERACTIVE WORKBENCH -->
+        <section class="panel studio-workbench-panel">
+            <div class="panel-header">
+                <div class="panel-title">
+                    <span class="icon">◈</span> DECISION ASSURANCE STUDIO — DETERMINISTIC REPLAY, CONSENSUS, ENVELOPES &amp; FIX RECOVERY
+                </div>
+                <div class="panel-tabs" id="studioTabs">
+                    <button class="tab-btn active" data-studiotab="timeline">1. TIMELINE &amp; FLIGHT RECORDER</button>
+                    <button class="tab-btn" data-studiotab="counterfactual">2. COUNTERFACTUAL LAB</button>
+                    <button class="tab-btn" data-studiotab="consensus">3. DEPENDENCY CONSENSUS</button>
+                    <button class="tab-btn" data-studiotab="envelopes">4. RISK ENVELOPES</button>
+                    <button class="tab-btn" data-studiotab="recovery">5. GOVERNED RECOVERY (FIX)</button>
+                </div>
+            </div>
+
+            <div class="panel-body studio-body">
+                <!-- STUDIO TAB 1: DECISION TIMELINE & FLIGHT RECORDER -->
+                <div class="studio-tab-content active" id="studiotab-timeline">
+                    <div class="timeline-scrubber-bar">
+                        <button id="btnPrevDecision" class="btn btn-secondary btn-xs">◀ PREV</button>
+                        <div id="decisionTimelineTrack" class="timeline-track"></div>
+                        <button id="btnNextDecision" class="btn btn-secondary btn-xs">NEXT ▶</button>
+                        <span id="flightChainStatusBadge" class="badge badge-ok">SHA-256 CHAIN VERIFIED</span>
+                    </div>
+                    <div id="flightRecordInspector" class="studio-split-grid"></div>
+                </div>
+
+                <!-- STUDIO TAB 2: COUNTERFACTUAL POLICY COMPARISON -->
+                <div class="studio-tab-content" id="studiotab-counterfactual">
+                    <div id="counterfactualSummaryBar" class="studio-summary-strip"></div>
+                    <div class="table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>DECISION</th>
+                                    <th>SYMBOL</th>
+                                    <th>INPUTS DIGEST</th>
+                                    <th id="cfPolicyAHeader">POLICY A</th>
+                                    <th id="cfPolicyBHeader">POLICY B</th>
+                                    <th>OUTCOME FLIP</th>
+                                    <th>FLIPPING CONSTRAINTS</th>
+                                    <th>ENVELOPE A</th>
+                                    <th>ENVELOPE B</th>
+                                </tr>
+                            </thead>
+                            <tbody id="counterfactualMatrixBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- STUDIO TAB 3: DEPENDENCY-AWARE CONSENSUS -->
+                <div class="studio-tab-content" id="studiotab-consensus">
+                    <div id="consensusSummaryBar" class="studio-summary-strip"></div>
+                    <div class="table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>MODEL ID</th>
+                                    <th>SIGNAL VALUE</th>
+                                    <th>CONFIDENCE</th>
+                                    <th>DATA PROVIDER</th>
+                                    <th>MODEL ANCESTRY</th>
+                                    <th>INFRASTRUCTURE ZONE</th>
+                                    <th>SOURCE AGE</th>
+                                    <th>COMMON-MODE STATUS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="consensusMatrixBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- STUDIO TAB 4: UNCERTAINTY-AWARE RISK ENVELOPES -->
+                <div class="studio-tab-content" id="studiotab-envelopes">
+                    <div id="envelopeAlertBanner" class="studio-summary-strip"></div>
+                    <div id="envelopeDetailGrid" class="studio-split-grid"></div>
+                </div>
+
+                <!-- STUDIO TAB 5: GOVERNED RECOVERY WORKBENCH (FIX ORDER STATES) -->
+                <div class="studio-tab-content" id="studiotab-recovery">
+                    <div class="recovery-toolbar">
+                        <div class="btn-group">
+                            <button class="btn btn-secondary btn-xs recovery-scen-btn active" data-scen="interrupted_submission">INTERRUPTED SUBMIT</button>
+                            <button class="btn btn-secondary btn-xs recovery-scen-btn" data-scen="partial_fill_disconnect">PARTIAL FILL + DISCONNECT</button>
+                            <button class="btn btn-secondary btn-xs recovery-scen-btn" data-scen="delayed_ack">DELAYED ACK</button>
+                            <button class="btn btn-secondary btn-xs recovery-scen-btn" data-scen="duplicate_exec_report">DUPLICATE EXEC REPORT</button>
+                            <button class="btn btn-secondary btn-xs recovery-scen-btn" data-scen="process_restart">PROCESS RESTART</button>
+                        </div>
+                        <span id="recoveryInvariantBadge" class="badge badge-ok">0 PHANTOM CONFIRMED FILLS • FAIL-CLOSED VERIFIED</span>
+                    </div>
+                    <div id="recoveryWorkbenchBody" class="studio-split-grid"></div>
+                </div>
+            </div>
+        </section>
 
         <!-- MAIN TERMINAL CONTENT GRID -->
         <main class="terminal-grid">
@@ -83,7 +228,7 @@
                 <div class="panel asset-eval-panel">
                     <div class="panel-header">
                         <div class="panel-title">
-                            <span class="icon">❖</span> CROSS-ASSET EVALUATION MATRIX
+                            <span class="icon">❖</span> CROSS-ASSET EVALUATION MATRIX <span id="assetMatrixProv" class="prov-pill prov-simulated">SIMULATED</span>
                         </div>
                         <div class="panel-actions">
                             <div class="filter-group" id="assetClassFilterGroup">
@@ -106,18 +251,18 @@
                             <label>Liquidity Tier:</label>
                             <select id="liquidityTierFilter">
                                 <option value="ALL">All Tiers</option>
-                                <option value="TIER_1">Tier 1 (> $100M Depth)</option>
+                                <option value="TIER_1">Tier 1 (&gt; $100M Depth)</option>
                                 <option value="TIER_2">Tier 2 ($10M - $100M)</option>
-                                <option value="TIER_3">Tier 3 (< $10M)</option>
+                                <option value="TIER_3">Tier 3 (&lt; $10M)</option>
                             </select>
                         </div>
                         <div class="sub-filter">
                             <label>Volatility Band:</label>
                             <select id="volatilityBandFilter">
                                 <option value="ALL">All Bands</option>
-                                <option value="LOW">Low (< 15%)</option>
+                                <option value="LOW">Low (&lt; 15%)</option>
                                 <option value="MEDIUM">Medium (15% - 40%)</option>
-                                <option value="HIGH">High (> 40%)</option>
+                                <option value="HIGH">High (&gt; 40%)</option>
                             </select>
                         </div>
                         <div class="sub-filter">
@@ -143,11 +288,12 @@
                                     <th>TRUST GATE</th>
                                     <th>RECON RESIDUAL</th>
                                     <th>GOVERNANCE TRIGGER</th>
+                                    <th>PROVENANCE</th>
                                     <th>PARAMETER TUNING</th>
                                 </tr>
                             </thead>
                             <tbody id="assetMatrixBody">
-                                <!-- Populated dynamically by app.js -->
+                                <!-- Populated deterministically by app.js -->
                             </tbody>
                         </table>
                     </div>
@@ -157,11 +303,11 @@
                 <div class="panel dev-lab-panel">
                     <div class="panel-header">
                         <div class="panel-title">
-                            <span class="icon">⚛</span> DEVELOPER INTEGRATION LAB & CROSS-EVALUATION RUNNER
+                            <span class="icon">⚛</span> DEVELOPER INTEGRATION LAB &amp; CROSS-EVALUATION RUNNER
                         </div>
                         <div class="panel-tabs">
                             <button class="tab-btn active" data-tab="sandbox">SIGNAL INJECTION SANDBOX</button>
-                            <button class="tab-btn" data-tab="abi">ABI & STRUCT LAYOUTS</button>
+                            <button class="tab-btn" data-tab="abi">ABI &amp; STRUCT LAYOUTS</button>
                             <button class="tab-btn" data-tab="trace">DETERMINISTIC TRACE VIEWER</button>
                         </div>
                     </div>
@@ -171,7 +317,7 @@
                         <div class="tab-content active" id="tab-sandbox">
                             <div class="sandbox-grid">
                                 <div class="sandbox-controls">
-                                    <div class="control-section-title">FAULT & SHOCK INJECTION CONTROLS</div>
+                                    <div class="control-section-title">FAULT &amp; SHOCK INJECTION CONTROLS</div>
                                     <div class="btn-grid">
                                         <button class="btn btn-danger btn-sm" id="btnInjectSequenceGap">INJECT WNFS GAP</button>
                                         <button class="btn btn-danger btn-sm" id="btnInjectStressOverride">INJECT CRISIS OVERRIDE</button>
@@ -181,7 +327,7 @@
                                         <button class="btn btn-success btn-sm" id="btnResetNominal">RESET TO NOMINAL</button>
                                     </div>
 
-                                    <div class="control-section-title">CYCLE EXECUTION CONTROLS</div>
+                                    <div class="control-section-title">CYCLE EXECUTION CONTROLS (SEEDED MULBERRY32)</div>
                                     <div class="btn-group">
                                         <button class="btn btn-primary btn-sm" id="btnRunSingleCycle">RUN 1 CYCLE</button>
                                         <button class="btn btn-primary btn-sm" id="btnRunBatchCycles">RUN 100 CYCLES</button>
@@ -191,16 +337,7 @@
 
                                 <div class="sandbox-preview">
                                     <div class="preview-title">RUNTIME CALL IN/OUT PREVIEW</div>
-                                    <div class="code-preview" id="runtimeCallPreview">
-// Execution Step Input: Asset: SPY | Sequence: 0x0004f2c1
-{
-  "cycle_sequence_id": 324902,
-  "layer_mask": 0x7ffff,
-  "wnfs_stream": { "ticks_ingested": 154200, "gap_detected": false },
-  "anomaly": { "volatility_spike": false, "liquidity_break": false },
-  "governance": { "residual_sum": 0.012, "stress_level": "NOMINAL" }
-}
-                                    </div>
+                                    <div class="code-preview" id="runtimeCallPreview"></div>
                                 </div>
                             </div>
                         </div>
@@ -218,22 +355,7 @@
                                         <option value="StressOverrideRules">StressOverrideRules (64-byte Cache Aligned)</option>
                                     </select>
                                 </div>
-                                <div class="code-preview" id="abiStructDefinition">
-// C++ Struct Definition (alignas(64))
-struct alignas(64) UnifiedRuntimeState {
-    uint64_t cycle_sequence_id;       // Offset 0x00 (8 bytes)
-    uint64_t timestamp_ns;           // Offset 0x08 (8 bytes)
-    uint32_t active_layer_mask;      // Offset 0x10 (4 bytes)
-    float    p50_latency_ns;          // Offset 0x14 (4 bytes)
-    float    p99_latency_ns;          // Offset 0x18 (4 bytes)
-    float    p99_9_latency_ns;        // Offset 0x1C (4 bytes)
-    float    allocation_scale;        // Offset 0x20 (4 bytes)
-    uint32_t fail_closed_status;     // Offset 0x24 (4 bytes)
-    uint32_t meta_governance_locked; // Offset 0x28 (4 bytes)
-    uint8_t  padding[20];            // Offset 0x2C (20 bytes padding to 64B)
-};
-static_assert(sizeof(UnifiedRuntimeState) == 64, "UnifiedRuntimeState must be exactly 64 bytes");
-                                </div>
+                                <div class="code-preview" id="abiStructDefinition"></div>
                             </div>
                         </div>
 
@@ -244,9 +366,7 @@ static_assert(sizeof(UnifiedRuntimeState) == 64, "UnifiedRuntimeState must be ex
                                     <span>EXACT DETERMINISTIC DECISION PATH TRACE</span>
                                     <button class="btn btn-secondary btn-xs" id="btnClearTrace">CLEAR LOG</button>
                                 </div>
-                                <div class="trace-log" id="deterministicTraceLog">
-                                    <!-- Log messages appended here -->
-                                </div>
+                                <div class="trace-log" id="deterministicTraceLog"></div>
                             </div>
                         </div>
                     </div>
@@ -261,14 +381,14 @@ static_assert(sizeof(UnifiedRuntimeState) == 64, "UnifiedRuntimeState must be ex
                 <div class="panel visual-panel">
                     <div class="panel-header">
                         <div class="panel-title">
-                            <span class="icon">∿</span> REAL-TIME DATA-DRIVEN VISUALIZATIONS (60 FPS)
+                            <span class="icon">∿</span> REAL-TIME DATA-DRIVEN VISUALIZATIONS <span id="visProvBadge" class="prov-pill prov-simulated">SIMULATED</span>
                         </div>
                         <div class="panel-tabs">
                             <button class="tab-btn active" data-vistab="latency">LATENCY (P50/P99/P99.9)</button>
                             <button class="tab-btn" data-vistab="throughput">THROUGHPUT</button>
-                            <button class="tab-btn" data-vistab="anomaly">ANOMALY & RADAR</button>
+                            <button class="tab-btn" data-vistab="anomaly">ANOMALY &amp; RADAR</button>
                             <button class="tab-btn" data-vistab="recon">RECON BREACHES</button>
-                            <button class="tab-btn" data-vistab="membrane">MEMBRANE & TRANSITIONS</button>
+                            <button class="tab-btn" data-vistab="membrane">MEMBRANE &amp; TRANSITIONS</button>
                         </div>
                     </div>
 
@@ -290,18 +410,16 @@ static_assert(sizeof(UnifiedRuntimeState) == 64, "UnifiedRuntimeState must be ex
                         <span class="accent-label" id="layerActiveCount">19 / 19 ACTIVE</span>
                     </div>
 
-                    <div class="panel-body layer-stack-grid" id="layerStackGrid">
-                        <!-- Populated dynamically by app.js (Layers 1 to 19) -->
-                    </div>
+                    <div class="panel-body layer-stack-grid" id="layerStackGrid"></div>
                 </div>
 
-                <!-- PANEL: LIVE TRADING DESK EXECUTION SURFACE -->
+                <!-- PANEL: SIMULATED / LIVE TRADING DESK EXECUTION SURFACE -->
                 <div class="panel trading-desk-panel">
                     <div class="panel-header">
                         <div class="panel-title">
-                            <span class="icon">⚡</span> LIVE TRADING DESKS & EXECUTION SURFACE
+                            <span class="icon">⚡</span> SIMULATED DESK EVALUATION SURFACE <span id="deskMatrixProv" class="prov-pill prov-simulated">SIMULATED</span>
                         </div>
-                        <span class="accent-label" id="deskActiveCount">6 DESKS ACTIVE</span>
+                        <span class="accent-label" id="deskActiveCount">6 DESKS (OFFLINE)</span>
                     </div>
 
                     <div class="panel-body table-container">
@@ -316,11 +434,10 @@ static_assert(sizeof(UnifiedRuntimeState) == 64, "UnifiedRuntimeState must be ex
                                     <th>ACTIVE ORDERS</th>
                                     <th>RISK LEVEL</th>
                                     <th>EXECUTION READINESS</th>
+                                    <th>PROVENANCE</th>
                                 </tr>
                             </thead>
-                            <tbody id="deskMatrixBody">
-                                <!-- Populated dynamically by app.js from AF-WSX stream -->
-                            </tbody>
+                            <tbody id="deskMatrixBody"></tbody>
                         </table>
                     </div>
                 </div>
@@ -329,33 +446,33 @@ static_assert(sizeof(UnifiedRuntimeState) == 64, "UnifiedRuntimeState must be ex
                 <div class="panel health-summary-panel">
                     <div class="panel-header">
                         <div class="panel-title">
-                            <span class="icon">🛡</span> SUBSYSTEM HEALTH & STREAM INTEGRITY
+                            <span class="icon">🛡</span> SUBSYSTEM HEALTH &amp; STREAM INTEGRITY
                         </div>
                     </div>
 
                     <div class="panel-body health-grid">
                         <div class="health-card">
-                            <div class="card-label">WNFS INGESTION HEALTH</div>
+                            <div class="card-label">WNFS INGESTION HEALTH <span class="prov-pill prov-simulated">SIMULATED</span></div>
                             <div class="card-value" id="wnfsHealthVal">100.0% INTEGRITY</div>
                             <div class="card-sub" id="wnfsHealthSub">0 Gap Drops • 0 Corrupt Frames</div>
                         </div>
 
                         <div class="health-card">
-                            <div class="card-label">STRESS OVERRIDE STATE</div>
+                            <div class="card-label">STRESS OVERRIDE STATE <span class="prov-pill prov-simulated">SIMULATED</span></div>
                             <div class="card-value status-ok" id="stressStateVal">NOMINAL</div>
                             <div class="card-sub" id="stressStateSub">Crash Dampening: 1.00x</div>
                         </div>
 
                         <div class="health-card">
-                            <div class="card-label">META-GOVERNANCE LOCK</div>
+                            <div class="card-label">META-GOVERNANCE LOCK <span class="prov-pill prov-simulated">SIMULATED</span></div>
                             <div class="card-value status-ok" id="metaLockVal">UNLOCKED (0.012 Sum)</div>
                             <div class="card-sub" id="metaLockSub">Threshold Ceiling: 0.050</div>
                         </div>
 
                         <div class="health-card">
-                            <div class="card-label">HFT ΔV IMPULSE ENGINE</div>
-                            <div class="card-value status-accent" id="hftEngineVal">ACTIVE (1000 Hz)</div>
-                            <div class="card-sub" id="hftEngineSub">Bullish Bias Scaling: 1.15x</div>
+                            <div class="card-label">HFT ΔV IMPULSE ENGINE <span class="prov-pill prov-unavailable">UNAVAILABLE</span></div>
+                            <div class="card-value status-accent" id="hftEngineVal">OFFLINE RESEARCH</div>
+                            <div class="card-sub" id="hftEngineSub">Zero Brokerage • Seeded Replay</div>
                         </div>
                     </div>
                 </div>
@@ -366,15 +483,13 @@ static_assert(sizeof(UnifiedRuntimeState) == 64, "UnifiedRuntimeState must be ex
 
         <!-- BOTTOM TICKER BANNER -->
         <footer class="terminal-footer">
-            <div class="ticker-label">LIVE STREAM TICKER</div>
+            <div class="ticker-label">SEEDED STREAM TICKER [SIMULATED]</div>
             <div class="ticker-scroll-wrapper">
-                <div class="ticker-track" id="tickerTrack">
-                    <!-- Populated dynamically by app.js -->
-                </div>
+                <div class="ticker-track" id="tickerTrack"></div>
             </div>
             <div class="footer-info">
-                <span>WS: <strong id="wsServerStatus">CONNECTED (ws://localhost:8081)</strong></span>
-                <span>AUDIT LOG: <strong id="auditFileStatus">unified_audit.csv</strong></span>
+                <span>WS: <strong id="wsServerStatus">DISCONNECTED (OFFLINE)</strong></span>
+                <span>FLIGHT CHAIN: <strong id="auditFileStatus">SHA-256 VERIFIED</strong></span>
             </div>
         </footer>
 
@@ -382,6 +497,8 @@ static_assert(sizeof(UnifiedRuntimeState) == 64, "UnifiedRuntimeState must be ex
 
     <!-- Scripts -->
     <script src="js/components/bullishness_selector.js"></script>
+    <script src="js/studio_engine.js"></script>
+    <script src="js/studio_fixtures.js"></script>
     <script src="webgl_renderer.js"></script>
     <script src="js/wsx_client.js"></script>
     <script src="app.js"></script>

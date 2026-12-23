@@ -18,7 +18,7 @@ profitability evidence.
 
 Clone: `git clone https://github.com/dfeen87/AILEE-Finance-Unified-Runtime.git && cd AILEE-Finance-Unified-Runtime`
 Docker: `docker-compose up --build`
-Dockerfile: build with `docker build -t ailee-finance-unified-runtime:26.0.0 .`, then run with `docker run --rm ailee-finance-unified-runtime:26.0.0`.
+Dockerfile: build with `docker build -t ailee-finance-unified-runtime:26.1.0 .`, then run with `docker run --rm ailee-finance-unified-runtime:26.1.0`.
 Without Docker: follow the isolated [Quick Start](QUICKSTART.md). Security reports: see [SECURITY.md](SECURITY.md).
 
 > Mitigating Risk and Sustaining Growth Software
@@ -30,7 +30,7 @@ Without Docker: follow the isolated [Quick Start](QUICKSTART.md). Security repor
 [![Platform](https://img.shields.io/badge/platform-support%20varies%20by%20component-lightgrey.svg)](#platform-support)
 
 [![Status](https://img.shields.io/badge/status-deployment%20validation%20required-yellow.svg)]()
-[![Version](https://img.shields.io/badge/version-26.0.0-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-26.1.0-blue.svg)]()
 [![CI](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/actions/workflows/ci.yml)
 
 [Release History](#versioning-and-release-notes) • [Quick Start](QUICKSTART.md) • [Examples](#integration-example) • [Research Paper](https://www.linkedin.com/pulse/how-algorithmic-software-improved-aille-don-feeney-6izve/)
@@ -971,7 +971,7 @@ This target performs the following actions:
 2. Compiles all core runtime binaries: `demo`, `rest_api_server`, `websocket_server`, `dashboard_server`, `benchmark`, and `test_suite`.
 3. Automatically runs the complete unit-test suite to check covered framework invariants (the build will abort if any test fails).
 4. Populates a fresh `release/` directory containing all compiled binaries.
-2. Stamps the current source baseline in `release/VERSION` (containing `26.0.0`); it does not publish a release.
+2. Stamps the current source baseline in `release/VERSION` (containing `26.1.0`); it does not publish a release.
 
 ### For Quantitative Researchers
 
@@ -1050,7 +1050,7 @@ The durations, rollout percentages, and monitoring targets below are illustrativ
 
 ## Continuous Integration
 
-The [GitHub Actions CI workflow](.github/workflows/ci.yml) installs declared dependencies, audits dependencies, exercises Python unit/integration tests in normal and optimized modes, builds and verifies a relocated CMake SDK consumer, runs native trust-boundary and C++ regression suites, executes a deterministic simulation, and checks REST startup and lifecycle behavior. Passing CI supports the covered software contracts; it **does not** establish economic correctness, forecasting accuracy, live-broker safety, or production readiness. 
+The [GitHub Actions CI workflow](.github/workflows/ci.yml) installs declared dependencies, audits dependencies, exercises Python unit/integration tests in normal and optimized modes, builds and verifies a relocated CMake SDK consumer, runs native trust-boundary and C++ regression suites, executes a deterministic simulation, and checks REST startup and lifecycle behavior. Passing CI supports the covered software contracts; it **does not** establish economic correctness, forecasting accuracy, live-broker safety, or production readiness.
 
 ---
 

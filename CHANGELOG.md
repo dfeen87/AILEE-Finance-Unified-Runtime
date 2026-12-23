@@ -10,6 +10,23 @@ they are not current verified benchmarks, service-level commitments, or
 profitability evidence unless a reproducible workload and environment are
 explicitly documented.
 
+## [26.1.0] - Unreleased
+### Added
+- **AILEE Finance Decision Assurance Studio (`ailee_finance.assurance`, `ailee_plugins/plugins/dashboard/`)**:
+  - **Decision Flight Recorder**: Portable, SHA-256 hash-chained canonical JSON evidence record per decision (`decision_id`, `seed`, `timestamp_epoch`, `inputs_digest`, `source_freshness`, `policy_version`, `governance_verdict`, `binding_constraints[]`, `unresolved_uncertainties[]`, `telemetry_provenance`, `record_hash`).
+  - **Interactive Counterfactual Laboratory**: Deterministic Mulberry32 seeded scenario engine with side-by-side policy comparison (`baseline_v1` vs `strict_v2`) and compound-failure toggles (`stale_data`, `feed_divergence`, `liquidity_drop`, `delayed_ack`, `duplicate_events`, `simulated_restart`, `wnfs_gap`, `crisis_override`).
+  - **Dependency-Aware Consensus**: Tracks `data_provider`, `model_ancestry`, and `infrastructure_zone`, reporting both raw agreement and effective independent confirmations while flagging common-mode concentrations.
+  - **Uncertainty-Aware Risk Envelopes**: Bounded `[min_exposure, max_exposure]` ranges across admissible states with fail-closed `INSUFFICIENT_EVIDENCE` output when inputs are missing, stale, or contradictory.
+  - **Governed Recovery Reconciliation Workbench**: Simulated FIX-aligned reconciliation (`PENDING_NEW`, `NEW`, `PARTIALLY_FILLED`, `FILLED`, `PENDING_CANCEL`, `CANCELED`, `REJECTED`, `UNCONFIRMED_QUARANTINE`) wrapping `AILEE-INTENT-V1` durable journal semantics across 5 fault-injection scenarios with zero phantom confirmed fills.
+  - **One-Command Offline Demo (`make studio-demo` / `python3 -m ailee_finance.assurance --demo`)**: Generates canonical JSON bundle plus Markdown and standalone HTML qualification reports with zero brokerage or API keys.
+
+### Changed
+- Removed all `Math.random()` synthesis from `ailee_plugins/plugins/dashboard/app.js` and `webgl_renderer.js`, replacing it with deterministic Mulberry32 seeding and explicit `SIMULATED` / `MEASURED` / `UNAVAILABLE` telemetry provenance tags.
+- Synchronized authoritative source, CMake, Python SDK, FS-Gateway, diagnostic, updater, container, and Studio dashboard metadata to `26.1.0` (no git tag or live execution certification created).
+
+### Security
+- Removed Matplotlib and Pillow from the active simulation dependencies in response to Pillow CVE-2026-137940. Scenario reports now emit dependency-free SVG with the same six series, labels and independent volatility axis. Existing archived PNGs and simulation data remain unchanged; new report metadata selects SVG links. No vulnerability-audit exclusion is used. Added deterministic rendering and export regression tests across the retained dependency compatibility matrix.
+
 ## [26.0.0] - Unreleased
 ### Changed
 - Synchronized active source and distribution metadata for the v26.0.0 Foundational Integrity candidate.
