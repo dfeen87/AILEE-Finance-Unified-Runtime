@@ -147,14 +147,13 @@ def _decimal_consensus_reference(prices, confidences):
     ([1e-308, 2e-308], [0.95, 0.95]),
     ([5e-324, 1e-323], [0.95, 0.95]),
     ([1e-200, 1.01e-200], [0.95, 0.95]),
-    ([100.0, 200.0], [sys.float_info.max, sys.float_info.max]),
-    ([100.0, 100.0], [-0.5, 1.5]),
-    ([100.0, 100.0, 100.0], [sys.float_info.max, -sys.float_info.max, 1e-308]),
+    ([100.0, 200.0], [1.0, 1.0]),
+    ([100.0, 100.0, 100.0], [0.9, 0.1, 0.5]),
     ([100.0, 100.0], [5e-324, 5e-324]),
-    ([100.0, 100.0, 100.0], [sys.float_info.max] * 3),
+    ([100.0, 100.0, 100.0], [1.0] * 3),
 ], ids=["overflowing-mean", "max-finite", "overflowing-square", "underflowing-square",
-        "subnormal-prices", "near-small-prices", "overflowing-confidence-mean", "signed-confidence",
-        "confidence-cancellation", "subnormal-confidence", "weighted-confidence-boundary"])
+        "subnormal-prices", "near-small-prices", "confidence-one-boundary", "confidence-cancellation",
+        "subnormal-confidence", "all-confidence-one"])
 def test_consensus_preserves_formula_for_extreme_finite_inputs(prices, confidences):
     feeds = [{"price": price, "confidence": confidence} for price, confidence in zip(prices, confidences)]
     assert consensus_validation(feeds) == pytest.approx(_decimal_consensus_reference(prices, confidences),
@@ -165,6 +164,19 @@ def test_consensus_preserves_formula_for_extreme_finite_inputs(prices, confidenc
 def test_consensus_does_not_promote_non_finite_confidence(confidence):
     assert consensus_validation([{"price": 100.0, "confidence": confidence},
                                  {"price": 100.0, "confidence": confidence}]) == 0.0
+
+
+@pytest.mark.parametrize("confidence", [
+    -1e-12, 1.0 + 1e-12, -sys.float_info.max, sys.float_info.max,
+    "0.9", None, True,
+])
+def test_consensus_rejects_out_of_range_or_malformed_confidence(confidence):
+    assert consensus_validation([{"price": 100.0, "confidence": confidence}]) == 0.0
+
+
+@pytest.mark.parametrize("confidence", [0.0, 1.0])
+def test_consensus_preserves_confidence_boundaries(confidence):
+    assert consensus_validation([{"price": 100.0, "confidence": confidence}]) == confidence * 0.70
 
 
 def test_consensus_keeps_ignored_non_positive_prices_and_zero_confidence():
@@ -232,6 +244,30 @@ def test_ailee_finance_domain_evaluation(tmp_path):
     assert log_entry["level"] == 0
     assert log_entry["allowed_sell_amount"] == 800.0
     assert log_entry["bullish_mode_active"] is True
+    assert "audit_status" not in log_entry
+    assert "execution_authorized" not in log_entry
+    assert decision.audit_status == "persisted"
+    assert decision.execution_authorized is False
+    assert decision.to_dict()["execution_authorized"] is False
+
+
+def test_sell_advisory_survives_visible_audit_failure_without_authorization(tmp_path):
+    log_path = tmp_path / "is-a-directory"
+    log_path.mkdir()
+    decision = AileeFinanceDomain(log_path=str(log_path)).evaluate_sell({
+        "position_size": 1000.0,
+        "trust_score": 0.9,
+        "market": {"liquidity": 1.0},
+        "feeds": [{"price": 100.0, "confidence": 0.95},
+                  {"price": 100.0, "confidence": 0.95}],
+    })
+
+    assert decision.allowed_sell_amount == 800.0
+    assert decision.audit_status == "failed"
+    assert decision.audit_error.startswith("IsADirectoryError:")
+    assert decision.execution_authorized is False
+    assert decision.to_dict()["audit_status"] == "failed"
+    assert decision.to_dict()["execution_authorized"] is False
 
 
 @pytest.mark.parametrize("field", ["trust_score", "telemetry_trust", "hardware_integrity", "model_confidence"])

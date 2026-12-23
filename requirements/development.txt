@@ -1,0 +1,8 @@
+# Test and native SDK build tooling.
+pytest==9.2.0
+pytest-cov==5.0.0
+setuptools>=84.2.1
+wheel>=0.48.0
+# The project declares CMake 3.15 as its minimum; compatible newer releases
+# remain preferred by the normal pip resolver.
+cmake>=3.15

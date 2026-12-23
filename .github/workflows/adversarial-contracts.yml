@@ -1,0 +1,52 @@
+name: Adversarial differential fuzz and mutation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  differential-and-fuzz:
+    name: Differential and seeded fuzz (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    env:
+      PYTHONPATH: .
+      AILEE_REQUIRE_NATIVE_DIFFERENTIAL: '1'
+      CXX: ${{ matrix.compiler }}
+      PYTHONHASHSEED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install declared dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Record native compiler
+        run: "$CXX --version"
+      - name: Compare native and Python evidence and exercise seeded state transitions
+        run: |
+          python -m pytest -q tests/test_v26_differential.py tests/test_v26_stateful_fuzz.py
+          PYTHONHASHSEED=137 python -O -m pytest -q tests/test_v26_differential.py tests/test_v26_stateful_fuzz.py
+
+  mutation-contract:
+    name: Targeted safety mutation gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install declared dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Require every targeted safety mutation to be detected
+        run: python scripts/verify_v26_mutations.py

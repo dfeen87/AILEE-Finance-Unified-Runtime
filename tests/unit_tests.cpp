@@ -380,6 +380,7 @@ TEST(TestAuditLogger) {
     d.confidence = 0.90f;
     d.models_agreed = 3;
     d.fallback_used = false;
+    d.execution_authorized = 1;
     d.num_contributing_models = 2;
     d.contributing_models[0] = 1;
     d.contributing_models[1] = 2;
@@ -387,24 +388,21 @@ TEST(TestAuditLogger) {
 
     logger.logDecision(d, "AAPL", "strat_1");
     logger.logDecision(d, "MSFT", "strat_2");
+    ASSERT_TRUE(logger.verifyIntegrity());
+    ASSERT_EQ(logger.getAuditTrailSize(), 2ULL);
+    const auto audit_snapshot = logger.getAuditTrailSnapshot();
+    ASSERT_EQ(audit_snapshot[0].execution_authorized, 1);
+    ASSERT_EQ(audit_snapshot[1].schema_version, AILLE::AUDIT_RECORD_SCHEMA_AUTHORIZATION);
+    ASSERT_TRUE(std::memcmp(audit_snapshot[0].hash, audit_snapshot[1].prev_hash, 32) == 0);
 
     std::ifstream file(audit_path);
     ASSERT_TRUE(file.is_open());
 
     std::string line;
-    std::getline(file, line); // header
-
     std::getline(file, line);
-    size_t last_comma = line.find_last_of(',');
-    size_t prev_comma = line.find_last_of(',', last_comma - 1);
-    std::string h1 = line.substr(prev_comma + 1, last_comma - prev_comma - 1);
-
+    ASSERT_TRUE(line.find("record_schema,execution_authorized") != std::string::npos);
     std::getline(file, line);
-    last_comma = line.find_last_of(',');
-    prev_comma = line.find_last_of(',', last_comma - 1);
-    std::string p2 = line.substr(last_comma + 1);
-
-    if (h1 != p2) throw std::runtime_error("Hash chain broken!");
+    ASSERT_TRUE(line.size() >= 7 && line.substr(line.size() - 7) == ",2,true");
 }
 
 TEST(TestAuditLoggerIntegrityFailure) {
@@ -433,24 +431,26 @@ TEST(TestAuditLoggerIntegrityFailure) {
     trail[1] = second;
     ASSERT_TRUE(logger.verifyIntegrity());
 
-    // Independently calculated SHA-256 of the canonical zero-valued decision
-    // at timestamp 2. The digest contains an embedded zero byte at offset 12.
+    // Independently calculated SHA-256 of the authorization-schema zero-valued
+    // decision at timestamp 2.
     AILLE::AuditLogger binary_logger;
     AILLE::Decision binary_decision;
     binary_decision.status = AILLE::DECISION_VALID;
     binary_decision.timestamp_ns = 2;
     binary_logger.logDecision(binary_decision, "", "", "");
     const uint8_t expected_digest[32] = {
-        0x40, 0x6c, 0x74, 0xf1, 0xf5, 0x9e, 0x09, 0x73,
-        0x77, 0x25, 0x5a, 0xf8, 0x00, 0xbe, 0x9a, 0x40,
-        0xa3, 0xf8, 0x1d, 0xef, 0x69, 0xba, 0x83, 0x7a,
-        0x74, 0xb2, 0xe3, 0xf1, 0x31, 0x87, 0x35, 0xf1
+        0xad, 0x12, 0x5b, 0xd9, 0xaa, 0x1b, 0xef, 0xea,
+        0x42, 0x20, 0x70, 0x38, 0x4b, 0x15, 0xc9, 0xa6,
+        0x8e, 0xf8, 0xb0, 0x4b, 0x36, 0x2c, 0x88, 0xfa,
+        0x0d, 0x74, 0x06, 0x6e, 0xde, 0xcd, 0x3f, 0x80
     };
     ASSERT_EQ(sizeof(AILLE::AuditRecord), 256ULL);
-    ASSERT_TRUE(std::memcmp(binary_logger.getAuditTrail()[0].hash, expected_digest, 32) == 0);
+    const auto binary_snapshot = binary_logger.getAuditTrailSnapshot();
+    ASSERT_TRUE(std::memcmp(binary_snapshot[0].hash, expected_digest, 32) == 0);
     binary_logger.logDecision(binary_decision, "", "", "");
     ASSERT_TRUE(binary_logger.verifyIntegrity());
-    ASSERT_TRUE(std::memcmp(binary_logger.getAuditTrail()[1].prev_hash, expected_digest, 32) == 0);
+    const auto extended_binary_snapshot = binary_logger.getAuditTrailSnapshot();
+    ASSERT_TRUE(std::memcmp(extended_binary_snapshot[1].prev_hash, expected_digest, 32) == 0);
     auto& binary_trail = const_cast<std::vector<AILLE::AuditRecord>&>(binary_logger.getAuditTrail());
     binary_trail[0].hash[31] ^= 1;
     ASSERT_FALSE(binary_logger.verifyIntegrity());
@@ -700,6 +700,7 @@ TEST(TestHumanConfirmationBoundary) {
     // If it succeeds, it must be because advisory_only is respected
     // We already check this inside NICHostRuntime, if it fails it returns FALLBACK
     ASSERT_EQ(d.status, AILLE::DECISION_VALID);
+    ASSERT_EQ(d.execution_authorized, 0);
     // And reasoning contains "[FPGA Accelerated]"
     ASSERT_TRUE(std::string(d.getReasoningString()).find("[FPGA Accelerated]") != std::string::npos);
 }
@@ -719,6 +720,7 @@ TEST(TestSafetyLayerFinalVeto) {
     // Should be vetoed by safety layer before FPGA processing
     ASSERT_EQ(d.status, AILLE::REJECTED_LOW_CONFIDENCE);
     ASSERT_FLOAT_EQ(d.final_value, 0.0f); // Safe fallback
+    ASSERT_EQ(d.execution_authorized, 0);
     ASSERT_TRUE(std::string(d.getReasoningString()).find("Safety layer veto") != std::string::npos);
 }
 
@@ -735,6 +737,7 @@ TEST(TestKillSwitchReducesRisk) {    AILLE::SafetyState safety;
 
     ASSERT_EQ(d.status, AILLE::FALLBACK_ACTIVATED);
     ASSERT_FLOAT_EQ(d.final_value, 0.0f); // Zero position
+    ASSERT_EQ(d.execution_authorized, 0);
     ASSERT_TRUE(std::string(d.getReasoningString()).find("Kill switch engaged") != std::string::npos);
 }
 
@@ -751,6 +754,7 @@ TEST(TestFailClosedHardwareFault) {    AILLE::SafetyState safety;
 
     ASSERT_EQ(d.status, AILLE::FALLBACK_ACTIVATED);
     ASSERT_FLOAT_EQ(d.final_value, 0.0f); // Zero position advisory
+    ASSERT_EQ(d.execution_authorized, 0);
     ASSERT_TRUE(std::string(d.getReasoningString()).find("Hardware fault detected") != std::string::npos);
 }
 
@@ -868,16 +872,29 @@ TEST(TestHardwareKillSwitchLimits) {
     AILLE::Decision d;
     d.status = AILLE::DECISION_VALID;
     d.final_value = 0.5f;
+    d.execution_authorized = 1;
 
     // Normal behavior
     AILLE::Decision out1 = ks.enforce(d);
     ASSERT_EQ(out1.status, AILLE::DECISION_VALID);
+    ASSERT_EQ(out1.execution_authorized, 1);
     ASSERT_FLOAT_EQ(out1.final_value, 0.5f);
+
+    AILLE::Decision rejected = d;
+    rejected.status = AILLE::REJECTED_LOW_CONFIDENCE;
+    AILLE::Decision out_rejected = ks.enforce(rejected);
+    ASSERT_EQ(out_rejected.status, AILLE::REJECTED_LOW_CONFIDENCE);
+    ASSERT_EQ(out_rejected.execution_authorized, 0);
+
+    AILLE::Decision fallback_flagged = d;
+    fallback_flagged.fallback_used = true;
+    ASSERT_EQ(ks.enforce(fallback_flagged).execution_authorized, 0);
 
     // Limit breached (exposure)
     ks.updateExposure(150.0f);
     AILLE::Decision out2 = ks.enforce(d);
     ASSERT_EQ(out2.status, AILLE::FALLBACK_ACTIVATED);
+    ASSERT_EQ(out2.execution_authorized, 0);
     ASSERT_FLOAT_EQ(out2.final_value, 0.0f);
     ASSERT_TRUE(std::string(out2.getReasoningString()).find("Risk limits breached") != std::string::npos);
 
@@ -886,6 +903,7 @@ TEST(TestHardwareKillSwitchLimits) {
     ks.engageKillSwitch();
     AILLE::Decision out3 = ks.enforce(d);
     ASSERT_EQ(out3.status, AILLE::FALLBACK_ACTIVATED);
+    ASSERT_EQ(out3.execution_authorized, 0);
     ASSERT_FLOAT_EQ(out3.final_value, 0.0f);
     ASSERT_TRUE(std::string(out3.getReasoningString()).find("Kill switch engaged") != std::string::npos);
 }
@@ -991,12 +1009,20 @@ TEST(TestObservabilitySafetyLayerFinalVeto) {
     AILLE::Decision d;
     d.status = AILLE::REJECTED_LOW_CONFIDENCE;
     d.final_value = 0.5f; // Should be vetoed
+    d.execution_authorized = 1;
 
     AILLE::Decision vetoed = export_plane.enforceSafetyLayerVeto(d);
     ASSERT_EQ(vetoed.status, AILLE::REJECTED_LOW_CONFIDENCE);
+    ASSERT_EQ(vetoed.execution_authorized, 0);
     ASSERT_FLOAT_EQ(vetoed.final_value, 0.0f);
     ASSERT_TRUE(vetoed.fallback_used);
     ASSERT_TRUE(std::string(vetoed.getReasoningString()).find("Safety layer veto") != std::string::npos);
+
+    AILLE::Decision fallback_flagged;
+    fallback_flagged.status = AILLE::DECISION_VALID;
+    fallback_flagged.fallback_used = true;
+    fallback_flagged.execution_authorized = 1;
+    ASSERT_EQ(export_plane.enforceSafetyLayerVeto(fallback_flagged).execution_authorized, 0);
 }
 
 TEST(TestObservabilityKillSwitchReducesRisk) {    AILLE::SafetyState safety;
@@ -1007,9 +1033,11 @@ TEST(TestObservabilityKillSwitchReducesRisk) {    AILLE::SafetyState safety;
     AILLE::Decision d;
     d.status = AILLE::DECISION_VALID;
     d.final_value = 0.5f;
+    d.execution_authorized = 1;
 
     AILLE::Decision safe_decision = export_plane.enforceSafetyLayerVeto(d);
     ASSERT_EQ(safe_decision.status, AILLE::FALLBACK_ACTIVATED);
+    ASSERT_EQ(safe_decision.execution_authorized, 0);
     ASSERT_FLOAT_EQ(safe_decision.final_value, 0.0f);
     ASSERT_TRUE(safe_decision.fallback_used);
     ASSERT_TRUE(std::string(safe_decision.getReasoningString()).find("Kill switch engaged") != std::string::npos);
@@ -1023,9 +1051,11 @@ TEST(TestObservabilityFailClosedHardwareFault) {    AILLE::SafetyState safety;
     AILLE::Decision d;
     d.status = AILLE::DECISION_VALID;
     d.final_value = 0.5f;
+    d.execution_authorized = 1;
 
     AILLE::Decision safe_decision = export_plane.enforceSafetyLayerVeto(d);
     ASSERT_EQ(safe_decision.status, AILLE::FALLBACK_ACTIVATED);
+    ASSERT_EQ(safe_decision.execution_authorized, 0);
     ASSERT_FLOAT_EQ(safe_decision.final_value, 0.0f);
     ASSERT_TRUE(safe_decision.fallback_used);
     ASSERT_TRUE(std::string(safe_decision.getReasoningString()).find("Hardware fault detected") != std::string::npos);
@@ -2297,10 +2327,13 @@ TEST(TestUnifiedRuntimeOrchestrationAndEscalation) {
     AILLE::UnifiedRuntimeState state;
     AILLE::UnifiedRuntimeMetrics metrics;
     AILLE::UnifiedRuntimeConfig config;
+    AILLE::MetaGovernanceState meta_authorized{};
+    meta_authorized.execution_ready = 1;
+    meta_authorized.authorization_cycle_id = 1;
 
     // Nominal conditions
     AILLE::UnifiedRuntimeAdvisory adv_nominal = AILLE::evaluate_unified_runtime(
-        state, metrics, nullptr, nullptr, nullptr, nullptr, nullptr, config
+        state, metrics, nullptr, nullptr, nullptr, nullptr, &meta_authorized, config
     );
     ASSERT_EQ(adv_nominal.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_NOMINAL));
     ASSERT_EQ(adv_nominal.execution_permitted, 1);
@@ -2310,9 +2343,10 @@ TEST(TestUnifiedRuntimeOrchestrationAndEscalation) {
     AILLE::WNFSAdvisory wnfs_degraded;
     wnfs_degraded.stream_degraded = 1;
     wnfs_degraded.trigger_stress_escalation = 1;
+    meta_authorized.authorization_cycle_id = 2;
 
     AILLE::UnifiedRuntimeAdvisory adv_stream = AILLE::evaluate_unified_runtime(
-        state, metrics, &wnfs_degraded, nullptr, nullptr, nullptr, nullptr, config
+        state, metrics, &wnfs_degraded, nullptr, nullptr, nullptr, &meta_authorized, config
     );
     ASSERT_EQ(adv_stream.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_STRESS_OVERRIDE));
     ASSERT_EQ(adv_stream.hft_freeze_active, 1);
@@ -2330,23 +2364,29 @@ TEST(TestUnifiedRuntimeOrchestrationAndEscalation) {
 
     // Spire integration test
     AILLE::UnifiedRuntimeAdvisory spire_adv = aillee_spire::get_unified_runtime_advisory();
-    ASSERT_EQ(spire_adv.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_NOMINAL));
+    ASSERT_EQ(spire_adv.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_META_LOCKED));
+    ASSERT_EQ(spire_adv.execution_permitted, 0);
 }
 
 TEST(TestUnifiedRuntimeSequenceViolationHardening) {
     AILLE::UnifiedRuntimeState state;
     AILLE::UnifiedRuntimeMetrics metrics;
     AILLE::UnifiedRuntimeConfig config;
+    AILLE::MetaGovernanceState meta_authorized{};
+    meta_authorized.execution_ready = 1;
+    meta_authorized.authorization_cycle_id = 1;
 
     // Run cycle 1 and cycle 2 normally
     state.cycle_sequence_id = 0;
-    (void)AILLE::evaluate_unified_runtime(state, metrics, nullptr, nullptr, nullptr, nullptr, nullptr, config);
-    (void)AILLE::evaluate_unified_runtime(state, metrics, nullptr, nullptr, nullptr, nullptr, nullptr, config);
+    (void)AILLE::evaluate_unified_runtime(state, metrics, nullptr, nullptr, nullptr, nullptr, &meta_authorized, config);
+    meta_authorized.authorization_cycle_id = 2;
+    (void)AILLE::evaluate_unified_runtime(state, metrics, nullptr, nullptr, nullptr, nullptr, &meta_authorized, config);
 
     // Force sequence violation: set cycle_sequence_id backwards to 0 (replayed)
     state.cycle_sequence_id = 0;
+    meta_authorized.authorization_cycle_id = 3;
     AILLE::UnifiedRuntimeAdvisory adv = AILLE::evaluate_unified_runtime(
-        state, metrics, nullptr, nullptr, nullptr, nullptr, nullptr, config
+        state, metrics, nullptr, nullptr, nullptr, nullptr, &meta_authorized, config
     );
 
     ASSERT_EQ(adv.system_status, static_cast<std::uint8_t>(AILLE::UNIFIED_STATUS_META_LOCKED));
@@ -2689,12 +2729,12 @@ TEST(TestAileeFinanceGovernorFiniteConsensusIntermediates) {
     signals.feeds = {{"a", 100.0, maximum}, {"b", 100.0, maximum},
                      {"c", 100.0, -maximum}, {"d", 100.0, -maximum},
                      {"e", 100.0, 0.5}};
-    ASSERT_FLOAT_EQ(governor.evaluateSell(signals).consensus_score, 0.1);
+    ASSERT_FLOAT_EQ(governor.evaluateSell(signals).consensus_score, 0.0);
     std::swap(signals.feeds[1], signals.feeds[4]);
-    ASSERT_FLOAT_EQ(governor.evaluateSell(signals).consensus_score, 0.1);
+    ASSERT_FLOAT_EQ(governor.evaluateSell(signals).consensus_score, 0.0);
 
     signals.feeds = {{"a", 100.0, -0.25}, {"b", 100.0, 0.5}};
-    ASSERT_FLOAT_EQ(governor.evaluateSell(signals).consensus_score, 0.125);
+    ASSERT_FLOAT_EQ(governor.evaluateSell(signals).consensus_score, 0.0);
     signals.feeds = {{"a", 100.0, -0.0}, {"b", 100.0, 0.0}};
     ASSERT_FLOAT_EQ(governor.evaluateSell(signals).consensus_score, 0.0);
 

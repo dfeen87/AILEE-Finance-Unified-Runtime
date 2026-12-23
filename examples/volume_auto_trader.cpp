@@ -67,6 +67,11 @@ public:
     explicit VolumeTraderDaemon(const DaemonConfig& cfg)
         : config_(cfg) {
         if(!validDaemonConfig(config_)) throw std::invalid_argument("Invalid daemon safety configuration");
+        if(config_.enable_auto_execute && !config_.mock_mode) {
+            throw std::invalid_argument(
+                "Non-mock auto-execution is disabled: a durable daily equity baseline and restart-safe "
+                "drawdown lockout are not available");
+        }
         AlpacaConfig alpaca_cfg = AlpacaExecution::loadConfigFromEnv(/*fail_closed=*/false);
         alpaca_cfg.mock_mode = config_.mock_mode;
         alpaca_cfg.is_live = config_.is_live;
@@ -295,7 +300,7 @@ void printUsage(const char* prog) {
               << "  --mode=paper|live          Trading mode (default: paper)\n"
               << "  --symbol=SPY|QQQ           Target ETF ticker (default: SPY)\n"
               << "  --max-position-usd=NUM     Maximum dollar allocation (default: 10000)\n"
-              << "  --max-drawdown-pct=NUM     Daily max drawdown threshold [0.01..0.50] (default: 0.05)\n"
+              << "  --max-drawdown-pct=NUM     In-process peak-equity threshold [0.01..0.50] (not durable daily protection)\n"
               << "  --hysteresis=NUM           Bar count confirmation hysteresis (default: 2)\n"
               << "  --mock                     Use mock order simulator (default: enabled)\n"
               << "  --no-mock                  Use the validated broker destination from ALPACA_BASE_URL\n"
@@ -373,6 +378,11 @@ int main(int argc, char* argv[]) {
               << "========================================================\n";
 
     if(!validDaemonConfig(cfg)) { std::cerr<<"ERROR: Invalid daemon risk configuration.\n"; return 1; }
+    if(cfg.enable_auto_execute && !cfg.mock_mode) {
+        std::cerr << "ERROR: Non-mock auto-execution is disabled: a durable daily equity baseline and "
+                     "restart-safe drawdown lockout are not available.\n";
+        return 1;
+    }
     VolumeTraderDaemon daemon(cfg);
     if (!daemon.executor()->isEnabled() || (cfg.enable_auto_execute && !daemon.executor()->canSubmit())) {
         std::cerr << "ERROR: Broker execution unavailable; check credentials, destination, mode authorization, and durable journal.\n";

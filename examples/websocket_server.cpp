@@ -4,8 +4,8 @@
  * Copyright (c) Don Michael Feeney Jr.
  * Licensed under the MIT License.
  *
- * This example demonstrates how to run AILLE as a WebSocket API service
- * accessible over the network for continuous Spire state broadcasting.
+ * This example demonstrates a loopback-only WebSocket API service for
+ * continuous Spire state broadcasting.
  *
  * Build:
  *   make websocket_server

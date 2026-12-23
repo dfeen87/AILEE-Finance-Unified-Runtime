@@ -83,16 +83,32 @@ def test_corrupt_journal_blocks_network(integrity_driver,tmp_path):
         assert invoke(integrity_driver,url,journal)==""
         assert requests==[]
 
-@pytest.mark.parametrize("body",[b'{"id":"accepted-unfilled","status":"accepted"}',b'{}'])
-def test_daemon_never_turns_accepted_or_unknown_order_into_filled_position(integrity_driver,tmp_path,body):
-    with broker(body,account_body=b'{"equity":"100000"}') as (url,requests):
-        assert invoke(integrity_driver,url,tmp_path/"orders","daemon")=="1:2"
-        assert sum(method=="POST" for method,_,_ in requests)==1
+@pytest.mark.parametrize("mode", ["daemon", "daemon-kill"])
+def test_non_mock_daemon_disables_before_equity_or_order_requests(integrity_driver,tmp_path,mode):
+    with broker(account_body=b'{"equity":"100000"}') as (url,requests):
+        assert invoke(integrity_driver,url,tmp_path/"orders",mode)=="drawdown-unavailable"
+        assert requests==[]
 
-@pytest.mark.parametrize("mode",["route-fallback","route-zero","route-nan","route-negative"])
+@pytest.mark.parametrize("mode",["route-fallback","route-valid-fallback","route-zero","route-nan","route-negative","route-unknown"])
 def test_generic_routing_never_converts_invalid_decision_into_order(integrity_driver,tmp_path,mode):
     with broker() as (url,requests):
         assert invoke(integrity_driver,url,tmp_path/"orders",mode)==""
+        assert requests==[]
+
+
+def test_generic_routing_requires_explicit_execution_authorization(integrity_driver,tmp_path):
+    with broker() as (url,requests):
+        assert invoke(integrity_driver,url,tmp_path/"orders","route-valid")==""
+        assert requests==[]
+    with broker() as (url,requests):
+        assert invoke(integrity_driver,url,tmp_path/"orders","route-authorized")=="MOCK-ALPACA-1"
+        assert requests==[]
+
+
+def test_positive_drawdown_threshold_rejects_before_network(integrity_driver,tmp_path):
+    with broker() as (url,requests):
+        assert invoke(integrity_driver,url,tmp_path/"orders","unsupported-drawdown")==""
+        assert invoke(integrity_driver,url,tmp_path/"orders","can-submit")=="0"
         assert requests==[]
 
 
@@ -116,10 +132,3 @@ def test_symlinked_journal_is_rejected(integrity_driver,tmp_path):
     with broker() as (url,requests):
         assert invoke(integrity_driver,url,journal)==""
         assert requests==[]
-
-
-def test_safety_fault_attempts_cancel_of_known_pending_order(integrity_driver,tmp_path):
-    with broker(account_body=b'{"equity":"100000"}') as (url,requests):
-        assert invoke(integrity_driver,url,tmp_path/"orders","daemon-kill")=="1:2"
-        assert sum(method=="POST" for method,_,_ in requests)==1
-        assert any(method=="DELETE" and path=="/v2/orders/acknowledged-order" for method,path,_ in requests)

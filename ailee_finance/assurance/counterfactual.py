@@ -358,7 +358,7 @@ def evaluate_event_under_policy(
             "stream_degraded": bool(failure_profile.wnfs_gap or failure_profile.stale_data),
             "trigger_stress_escalation": bool(failure_profile.wnfs_gap),
             "anomaly_active": bool(failure_profile.feed_divergence or failure_profile.liquidity_drop),
-            "anomaly_severity": 0.85 if failure_profile.feed_divergence else (0.55 if failure_profile.liquidity_drop else 0.0),
+            "anomaly_severity": 85.0 if failure_profile.feed_divergence else (55.0 if failure_profile.liquidity_drop else 0.0),
             "stress_level": 2 if failure_profile.crisis_override else (1 if failure_profile.liquidity_regime in ("THIN", "CRISIS") else 0),
             "meta_execution_ready": not failure_profile.crisis_override,
         }

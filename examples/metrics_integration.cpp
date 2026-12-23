@@ -38,20 +38,20 @@ int main() {
     // Run several decisions to populate metrics
     // ------------------------------------------------------------------------
     for (int i = 0; i < 10; ++i) {
-        AILLE::Decision decision = engine.makeDecision(signals);
+        AILLE::Decision decision = engine.makeDecision(signals.data(), signals.size());
 
         // Observe decision (read-only)
         metrics.observeDecision(decision);
 
-        // Execute based on decision status
-        if (decision.status == AILLE::DECISION_VALID) {
-            std::cout << "[EXECUTE] Position: "
+        // This demo has no governance binding and remains advisory-only.
+        if (decision.status == AILLE::DECISION_VALID &&
+            decision.execution_authorized == 1 && !decision.fallback_used) {
+            std::cout << "[AUTHORIZED] Eligible for separate provider checks: "
                       << decision.final_value << "\n";
         } else if (decision.fallback_used) {
-            std::cout << "[FALLBACK] Conservative position: "
-                      << decision.final_value << "\n";
+            std::cout << "[FALLBACK] No order: advisory only\n";
         } else {
-            std::cout << "[SKIP] Decision rejected\n";
+            std::cout << "[SKIP] Decision unauthorized or rejected\n";
         }
     }
 

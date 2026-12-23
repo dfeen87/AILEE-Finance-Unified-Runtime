@@ -14,6 +14,7 @@ int main(int argc, char** argv) {
     using namespace AILLE::Plugins::Alpaca;
     AlpacaConfig cfg;
     cfg.base_url = argv[1];
+    cfg.max_daily_drawdown = 0.0f;
     // Keep this test executable incapable of targeting a remote broker.
     if (cfg.base_url.rfind("https://localhost:", 0) != 0 &&
         cfg.base_url.rfind("http://localhost:", 0) != 0) return 2;

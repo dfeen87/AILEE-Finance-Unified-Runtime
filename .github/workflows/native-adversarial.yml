@@ -1,0 +1,60 @@
+name: Native adversarial sanitizers
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-sanitizer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: g++
+            sanitizer: address,undefined
+            label: gcc-asan-ubsan
+          - compiler: clang++
+            sanitizer: address,undefined
+            label: clang-asan-ubsan
+          - compiler: g++
+            sanitizer: thread
+            label: gcc-tsan
+    name: ${{ matrix.label }}
+    env:
+      ASAN_OPTIONS: 'halt_on_error=1:detect_leaks=1'
+      UBSAN_OPTIONS: 'halt_on_error=1:print_stacktrace=1'
+      TSAN_OPTIONS: 'halt_on_error=1:exitcode=66'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Record native toolchain
+        run: |
+          ${{ matrix.compiler }} --version
+          cmake --version
+          uname -a
+      - name: Instrument the native library and trust-boundary tests
+        run: |
+          flags="-O1 -g -fno-omit-frame-pointer -fsanitize=${{ matrix.sanitizer }} -fno-sanitize-recover=all"
+          cmake -S . -B build/adversarial \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_COMPILER="${{ matrix.compiler }}" \
+            -DCMAKE_CXX_FLAGS="$flags" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=${{ matrix.sanitizer }}" \
+            -DAILLE_BUILD_TESTS=ON
+          cmake --build build/adversarial --parallel 2
+      - name: Run all native trust-boundary and clock tests under instrumentation
+        run: |
+          ctest --test-dir build/adversarial --no-tests=error --timeout 120 --output-on-failure
+      - name: Repeat authorization, replay and concurrency tests
+        if: matrix.sanitizer == 'thread'
+        run: |
+          ctest --test-dir build/adversarial --no-tests=error --timeout 120 \
+            --output-on-failure --repeat until-fail:10 \
+            -R 'trust_(bound_governance|concurrent_governance|unified_replay)$'

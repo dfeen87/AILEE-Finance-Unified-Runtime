@@ -37,11 +37,12 @@ def test_wheel_contains_runtime_and_works_without_dev_dependencies(tmp_path):
         assert "ailee_finance/core_min.py" in names
         assert "core/finance_kernel/kernel_config.py" in names
         assert not any(name.startswith(("tests/", "src/", "agents.py", "market_sim.py")) for name in names)
+        expected_version = (ROOT / "release" / "VERSION").read_text().strip()
         metadata = archive.read(next(name for name in names if name.endswith(".dist-info/METADATA"))).decode()
+        assert f"Version: {expected_version}" in metadata.splitlines()
         assert "Requires-Dist: pytest" not in metadata
         archive.extractall(installed)
     # -I -S excludes the checkout, PYTHONPATH, user site, and installed test dependencies.
-    expected_version = (ROOT / "release" / "VERSION").read_text().strip()
     script = """
 import sys
 import json
@@ -133,9 +134,15 @@ def test_docker_context_excludes_nested_secrets_and_keeps_build_inputs(tmp_path)
     ("CITATION.cff", r'^version: ([0-9.]+)$'),
     ("docker-compose.yml", r'image: ailee-finance-unified-runtime:([0-9.]+)'),
     ("ailee_runtime/fs_gateway/fs_gateway.hpp", r'FS_GATEWAY_VERSION = "([0-9.]+)"'),
+    ("ailee_runtime/fs_gateway/main.cpp", r'Runtime v([0-9.]+) - FS-Gateway'),
     ("ailee_plugins/plugins/dashboard/index.html", r'class="v-tag">V([0-9.]+)</span>'),
     ("diagnostics.py", r'VERSION_HEADER = "AILLEE Diagnostics v([0-9.]+)"'),
+    ("diagnostics.py", r'Runtime version identifier: ([0-9.]+)'),
     ("update.py", r'^VERSION = "([0-9.]+)"'),
+    ("ailee_hft_config.yaml", r'^version: "([0-9.]+)"'),
+    ("ailee_finance/domains/finance/ailee_finance_domain.py", r'^\s+VERSION = "([0-9.]+)"'),
+    ("scripts/verify_cmake_consumer.sh", r'find_package\(AILLE ([0-9.]+) CONFIG REQUIRED\)'),
+    ("simulations/run_bitcoin_sync_simulation.py", r'Runtime \(v([0-9.]+)\)'),
 ))
 def test_active_delivery_versions_match_runtime(filename, pattern):
     from ailee_finance import __version__

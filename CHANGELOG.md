@@ -5,6 +5,11 @@ All notable changes to the AILLE project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+Historical performance and simulation statements record prior project claims;
+they are not current verified benchmarks, service-level commitments, or
+profitability evidence unless a reproducible workload and environment are
+explicitly documented.
+
 ## [26.1.0] - Unreleased
 ### Added
 - **AILEE Finance Decision Assurance Studio (`ailee_finance.assurance`, `ailee_plugins/plugins/dashboard/`)**:
@@ -19,7 +24,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed all `Math.random()` synthesis from `ailee_plugins/plugins/dashboard/app.js` and `webgl_renderer.js`, replacing it with deterministic Mulberry32 seeding and explicit `SIMULATED` / `MEASURED` / `UNAVAILABLE` telemetry provenance tags.
 - Synchronized authoritative source, CMake, Python SDK, FS-Gateway, diagnostic, updater, container, and Studio dashboard metadata to `26.1.0` (no git tag or live execution certification created).
 
-## [25.0.0] - Unreleased (PR #108)
+## [26.0.0] - Unreleased
+### Changed
+- Synchronized active source and distribution metadata for the v26.0.0 Foundational Integrity candidate.
+- Strengthened explicit cycle-bound execution authorization, replay protection, audit evidence, and advisory/execution separation.
+- Hardened financial evidence validation, REST interfaces, native synchronization, and SDK integration.
+- Added native sanitizer, differential, seeded fuzz, and targeted mutation verification workflows.
+- Retained historical v25 release records and unpublished updater status.
+- Documented isolated Python dependency groups and removed the unnecessary CMake 4.4.5 installation floor while retaining the project's declared CMake 3.15 minimum.
+
+## [25.0.2] - 2026-12-01
+### Changed
+- Updated SimpleJSON, setuptools, CMake, PyYAML, and Matplotlib dependency requirements for the published dependency-maintenance release.
+- No intentional changes to financial governance algorithms, execution authority, mathematical contracts, or runtime architecture.
+
+### Release status
+- Published as GitHub release `V25.0.2`; publication does not establish a published updater payload or production certification.
+
+## [25.0.1] - 2026-11-19
+### Fixed
+- Seed native standalone synchronization from the system clock's Unix epoch, rejecting invalid or unrepresentable initial timestamps.
+- Reject ambiguous JSON object members and non-finite audit representations before logging or appending, preserving valid audit records and existing rollback behavior.
+
+### Tests
+- Added isolated native clock-boundary and synthetic Python audit-serialization regressions.
+
+### Release status
+- Published as GitHub release `v25.0.1`; publication does not establish an updater artifact or deployment certification.
+
+## [25.0.0] - 2026-11-03
 ### Changed — breaking contracts
 - Hardened numerical evidence, bounded SELL ceilings and fallback behavior across Python and native governance.
 - Required durable, private intent journaling and bounded BUY LIMIT evidence for non-mock broker requests. Unknown outcomes stay reserved; broker acceptance does not imply a fill.
@@ -30,8 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration / release status
 - Breaking restrictions intentionally reject previously tolerated malformed or unsupported execution inputs and legacy lossy audit recovery; see `docs/releases/execution-integrity-hardening.md`.
-- The version bump stages source metadata only: **no v25 tag, updater artifact, public release, production approval or live-broker certification is created**.
-- Hosted CI and independent integration/deployment checks must complete before publication.
+- The v25.0.0 source release was tagged and published on November 3, 2026. Publication does not establish an updater artifact, production approval or live-broker certification.
+- Independent integration and deployment validation remain required.
 
 ## [24.0.0] - 2026-10-03
 ### Changed

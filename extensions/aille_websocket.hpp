@@ -24,6 +24,7 @@ namespace AILLE {
 // A WebSocket server that wraps Spire and broadcasts data
 class WebSocketServer {
 public:
+    // The server binds to 127.0.0.1; remote exposure is not supported by this wrapper.
     WebSocketServer(int port = 9002);
     ~WebSocketServer();
 

@@ -111,14 +111,16 @@ int main() {
         // Log for compliance
         logger.logDecision(decision, "DEMO", "example_strategy");
         
-        // Trading action
-        std::cout << "\nAction: ";
-        if (decision.status == AILLE::DECISION_VALID) {
-            std::cout << "Execute trade with position " << decision.final_value << "\n";
+        // This example has no governance binding and therefore stays advisory.
+        std::cout << "\nExecution authorization: "
+                  << (decision.execution_authorized == 1 ? "yes" : "no") << "\n";
+        if (decision.status == AILLE::DECISION_VALID && decision.execution_authorized == 1 &&
+            !decision.fallback_used) {
+            std::cout << "Decision is eligible for the provider's separate execution checks.\n";
         } else if (decision.fallback_used) {
-            std::cout << "Execute conservative fallback position " << decision.final_value << "\n";
+            std::cout << "No order: fallback output is not execution permission.\n";
         } else {
-            std::cout << "Skip trade (too risky)\n";
+            std::cout << "No order: decision is advisory or rejected.\n";
         }
         
         std::cout << "\n";

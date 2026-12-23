@@ -60,6 +60,7 @@ int main(int argc, char** argv) {
         exec = dynamic_cast<AlpacaExecution*>(owner.get());
     } else {
         AlpacaConfig cfg = path == "env" ? AlpacaExecution::loadConfigFromEnv() : AlpacaConfig();
+        cfg.max_daily_drawdown = state == "drawdown" ? 0.05f : 0.0f;
         if (path != "env") cfg.base_url = url;
         if (path != "env") cfg.is_live = live;
         cfg.mock_mode = state == "mock";

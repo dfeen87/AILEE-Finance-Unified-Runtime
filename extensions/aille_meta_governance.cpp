@@ -11,7 +11,8 @@ MetaGovernanceState apply_meta_governance_lock(
     const StressPortfolioState& stress_state,
     const StressTraceSteps& stress_trace,
     const TemporalPortfolioState& temporal_state,
-    MetaGovernanceTraceSteps& trace
+    MetaGovernanceTraceSteps& trace,
+    std::uint64_t authorization_cycle_id
 ) {
     validation::nonnegative(decision.summary.total_residual);
     validation::nonnegative(constraints.summary.final_portfolio_risk);
@@ -67,9 +68,9 @@ MetaGovernanceState apply_meta_governance_lock(
     MetaGovernanceState final_state;
     final_state.final_portfolio_risk = constraints.summary.final_portfolio_risk;
     final_state.final_residual_sum = decision.summary.total_residual + temporal_state.residual_sum;
+    final_state.authorization_cycle_id = authorization_cycle_id;
     final_state.final_stress_level = stress_state.stress_level;
     final_state.execution_ready = execution_ready ? 1 : 0;
-    std::memset(final_state.reserved, 0, sizeof(final_state.reserved));
 
     return final_state;
 }

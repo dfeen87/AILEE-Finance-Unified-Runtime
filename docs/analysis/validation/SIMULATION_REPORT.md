@@ -1,4 +1,10 @@
 # AILEE Unified Finance Runtime: Simulation & Optimization Report
+
+> **Historical synthetic research report:** figures below describe author-
+> reported outputs from a generated-market simulation, not observed market
+> performance or expected returns. The current repository does not include
+> sufficient environment and raw-result provenance to treat them as current,
+> independently reproduced results or profitability evidence.
 **Version:** 13.0.0 (Config v4.1.0)
 **Date:** March 2026
 **Author:** AILEE Quantitative Engineering Team
@@ -7,7 +13,7 @@
 
 ## Executive Summary
 
-This report documents the performance evaluation, parameter optimization, and robustness checks of the **AILLE (Algorithmic Safety System)** framework against a **Naive Baseline** strategy.
+This historical report records synthetic-model outputs from a parameter search comparing the **AILLE (Algorithmic Safety System)** framework with a **Naive Baseline** strategy. The results are not observed market performance.
 
 By executing a comprehensive joint grid-search across confidence thresholds and fallback settings (`python3 simulations/aille_simulation.py --optimize`), we established a winning configuration:
 - **Min Confidence Threshold (`min_confidence_threshold`):** `0.20`
@@ -15,7 +21,7 @@ By executing a comprehensive joint grid-search across confidence thresholds and 
 - **Fallback Position Scale (`fallback_position_scale`):** `0.10`
 - **Dynamic Fallback Enabled (`enable_dynamic_fallback`):** `False`
 
-This optimized configuration achieves a **4.67x return increase** on the benchmark Seed 7 over the baseline AILLE framework, reduces maximum drawdowns across multiple seeds, and sustains an exceptionally high average Sharpe ratio of **7.055** under high-volatility, crash-prone synthetic market regimes.
+The archived report attributes a **4.67x return increase** on Seed 7 and an average Sharpe ratio of **7.055** to this configuration under its synthetic model. These are historical simulation outputs, not expected returns or independently reproduced evidence.
 
 ---
 
@@ -92,7 +98,7 @@ The full metrics are tabulated below:
 
 ## 3. Aggregate Performance Summary
 
-Averaging across all four representative seeds highlights the systematic, repeatable superiority of the optimized framework parameters:
+The historical report gives the following averages across four seeds. This small, model-specific sample does not establish systematic or repeatable superiority outside that simulation:
 
 - **Average Sharpe Ratio:** Baseline AILLE (**5.948**) vs. Optimized AILLE (**7.055**) $\rightarrow$ **+18.61% risk-adjusted performance boost**.
 - **Average Max Drawdown:** Baseline AILLE (**1.80%**) vs. Optimized AILLE (**1.44%**) $\rightarrow$ **-20.0% reduction in maximum drawdown**.
@@ -103,14 +109,14 @@ Averaging across all four representative seeds highlights the systematic, repeat
 ## 4. Key Engineering Insights
 
 ### Naive vs. AILLE: The Compounding Paradox
-At first glance, the Naive strategy boasts astronomical returns. However, in live production environments, this strategy is **highly fragile** and unrealistic:
+The synthetic Naive strategy produces very large modeled returns. The experiment does not model enough live-market conditions to support conclusions about production strategy performance:
 1. **Unrealistic Capital Assumption:** The Naive strategy relies on continuous geometric compounding without portfolio rebalancing, risk caps, or transaction friction.
-2. **Extreme Turnover:** The Naive strategy incurs double the turnover ($1692$ vs $897$). In real-world conditions, transaction costs (slippage/commissions) completely wipe out these naive gains.
+2. **Turnover:** The reported turnover values omit demonstrated transaction-cost outcomes; their real-world impact is unknown.
 3. **No Risk-Off Guardrails:** The Naive strategy blindly executes signals during severe periods of low confidence and stress regimes, posing an existential ruin hazard.
-4. **Volatility Mitigation:** AILLE consistently bounds volatility (limiting it to ~13-14% compared to the Naive 18-19%), preserving compliance limits and institutional mandates.
+4. **Volatility:** These modeled values do not demonstrate compliance with any portfolio limit or institutional mandate.
 
 ### Fallback Sensitivity
-The optimization proves that static fallback position scaling (`fallback_position_scale = 0.10`) combined with lower but heavily regularized confidence boundaries (`min_confidence_threshold = 0.20`, `grace_confidence_threshold = 0.10`) yields the optimal trade-off between:
+The reported optimization selected static fallback position scaling (`fallback_position_scale = 0.10`) and confidence boundaries (`min_confidence_threshold = 0.20`, `grace_confidence_threshold = 0.10`) under its particular synthetic objective. This does not establish an optimum for real use.
 - Allowing high-confidence models to scale execution cleanly.
 - Transitioning to a secure fallback buffer when consensus fails.
 
@@ -118,4 +124,4 @@ The optimization proves that static fallback position scaling (`fallback_positio
 
 ## 5. Conclusion
 
-The updated simulation results validate the engineering choices introduced in version **12.0.0**. Tuning parameters systematically increases total return by over **4.6x** while reducing absolute maximum drawdown. The AILLE system continues to fulfill its mission: **Mitigating Risk and Sustaining Growth**.
+These historical synthetic results do not validate production engineering, demonstrate risk reduction, or establish profitability. They preserve the outcome of an older research exercise and should not be used as a financial or operational claim.

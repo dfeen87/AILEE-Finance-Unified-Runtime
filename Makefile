@@ -4,6 +4,9 @@
 
 CXX = g++
 CXXFLAGS = -std=c++20 -Wall -Wextra -Wpedantic -O3
+PYTHON ?= python3
+VENV ?= .venv
+VENV_PYTHON ?= $(VENV)/bin/python
 
 SYSTEM_INCLUDES = -isystem ./external
 
@@ -13,7 +16,7 @@ ifeq ($(shell uname -s),Darwin)
 SSL_FLAGS += -framework Security -framework CoreFoundation
 endif
 THREAD_FLAGS = -pthread $(SSL_FLAGS)
-WEBSOCKET_FLAGS = -std=c++17 -isystem ./external/websocketpp -isystem ./external/asio/asio/include -DASIO_STANDALONE -pthread
+WEBSOCKET_FLAGS = -isystem ./external/websocketpp -isystem ./external/asio/asio/include -DASIO_STANDALONE -pthread
 
 COMMON_INCLUDES = -I. -I./extensions -I./telemetry -I./ailee_plugins -I./examples -I./src -I./include
 RUNTIME_HEADERS = $(wildcard *.hpp extensions/*.hpp include/*.hpp ailee_plugins/*.hpp ailee_plugins/detail/*.hpp ailee_plugins/plugins/execution/alpaca/*.hpp)
@@ -57,10 +60,6 @@ EXT_SRCS = extensions/aille_btc.cpp \
            extensions/aille_unified_runtime.cpp \
            extensions/aille_sync_adapter.cpp
 
-# Python's --cflags injects its own -O3/-DNDEBUG, overriding Debug/sanitizer
-# policy in CXXFLAGS. Only the embed include/link paths belong in this build.
-PYTHON_FLAGS = $(shell python3-config --includes --embed --ldflags 2>/dev/null || python3-config --includes --ldflags 2>/dev/null || echo "")
-
 EXT_SRCS_WITH_AUDIT = $(EXT_SRCS) aille_audit.cpp ailee_plugins/plugins/execution/alpaca/AlpacaExecution.cpp src/ailee_finance_governor.cpp ailee_runtime/fs_gateway/fs_gateway.cpp
 
 EXAMPLE_SRC      = examples/example.cpp
@@ -70,7 +69,7 @@ REST_API_IMPL    = extensions/aille_rest_api.cpp
 UNIT_TESTS_SRC   = tests/unit_tests.cpp
 SPIRE_DEMO_SRC   = examples/v7_4_spire_demo.cpp
 
-.PHONY: all deps build demo debug clean run test benchmark rest_api_server dashboard_server websocket_server \
+.PHONY: all deps venv build demo debug clean run test benchmark rest_api_server dashboard_server websocket_server \
         spire_demo lantern_demo crown_walk_demo weathering_demo pilgrimage_demo wnfs_demo install uninstall help \
         check_deps release provenance test_v24 test_v25 test_v26 studio-demo
 
@@ -78,10 +77,14 @@ all: demo provenance
 
 demo test_suite rest_api_server rest_lifecycle_test dashboard_server websocket_server benchmark fs_gateway unified_runtime_demo wnfs_demo: $(RUNTIME_HEADERS) external/httplib.h
 
+venv:
+	$(PYTHON) -m venv "$(VENV)"
+
 deps:
+	@if [ ! -x "$(VENV_PYTHON)" ]; then $(PYTHON) -m venv "$(VENV)"; fi
 	@./setup_rest_api.sh
 	@./setup_websocket.sh
-	@python3 -m pip install --break-system-packages --requirement requirements.txt
+	@"$(VENV_PYTHON)" -m pip install --requirement requirements.txt
 
 build: demo test_suite
 
@@ -100,48 +103,41 @@ check_deps:
 	fi
 
 provenance:
-	@python3 generate_build_manifest.py
+	@$(PYTHON) generate_build_manifest.py
 
 fs_gateway_test:
 	@printf "$(COLOR_YELLOW)=== Executing FS-Gateway Subsystem Tests ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
 
 test_v20:
 	@printf "$(COLOR_YELLOW)=== Executing FS-Gateway Subsystem Tests ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
 	@printf "$(COLOR_YELLOW)=== Executing AILEE v20.0.0 Full Validation Suite ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/
 
 test_v21:
 	@printf "$(COLOR_YELLOW)=== Executing FS-Gateway Subsystem Tests ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
 	@printf "$(COLOR_YELLOW)=== Executing AILEE v21.0.0 Full Validation Suite ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/
 
 test_v22:
 	@printf "$(COLOR_YELLOW)=== Executing FS-Gateway Subsystem Tests ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
 	@printf "$(COLOR_YELLOW)=== Executing AILEE v22.1.0 Full Validation Suite ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/
 
 test_v23:
 	@printf "$(COLOR_YELLOW)=== Executing FS-Gateway Subsystem Tests ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/test_fs_gateway_schema.py tests/test_desk_stream_correctness.py tests/test_connection_resilience.py
 	@printf "$(COLOR_YELLOW)=== Executing AILEE v23.2.0 Full Validation Suite ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/
 
-test_v25:
-	@printf "$(COLOR_YELLOW)=== Executing AILEE v25.0.0 Trust Layer Validation Suite ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/
-	@$(MAKE) --no-print-directory test_suite
-	@./test_suite
-	@cmake -S . -B build/trust-boundaries -DCMAKE_BUILD_TYPE=Release -DAILLE_BUILD_TESTS=ON
-	@cmake --build build/trust-boundaries --parallel 2
-	@ctest --test-dir build/trust-boundaries --output-on-failure
+test_v25: test_v26
 
 test_v26:
 	@printf "$(COLOR_YELLOW)=== Executing AILEE v26.1.0 Decision Assurance Studio Validation Suite ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/
 	@$(MAKE) --no-print-directory test_suite
 	@./test_suite
 	@cmake -S . -B build/trust-boundaries -DCMAKE_BUILD_TYPE=Release -DAILLE_BUILD_TESTS=ON
@@ -150,7 +146,7 @@ test_v26:
 
 test_v24:
 	@printf "$(COLOR_YELLOW)=== Executing AILEE v24.0.0 BEDROCK Validation Suite ===$(COLOR_RESET)\n"
-	@PYTHONPATH=. pytest tests/
+	@PYTHONPATH=. $(PYTHON) -m pytest tests/
 	@$(MAKE) --no-print-directory test_suite
 	@./test_suite
 
@@ -158,7 +154,7 @@ demo: $(EXAMPLE_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
 	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
-	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(SYSTEM_INCLUDES) $(HTTPLIB_INCLUDES) $(WEBSOCKET_FLAGS) $(EXAMPLE_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o demo; then \
+	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(SYSTEM_INCLUDES) $(HTTPLIB_INCLUDES) $(WEBSOCKET_FLAGS) $(EXAMPLE_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) -o demo; then \
 		printf "$(COLOR_GREEN)✓ Build completed successfully — deterministic and governed.$(COLOR_RESET)\n\n"; \
 	else \
 		printf "$(COLOR_RED)✗ Build aborted — see above diagnostics.$(COLOR_RESET)\n\n"; \
@@ -167,7 +163,7 @@ demo: $(EXAMPLE_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
 	@$(MAKE) --no-print-directory provenance
 
 debug: $(EXAMPLE_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
-	$(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(SYSTEM_INCLUDES) $(HTTPLIB_INCLUDES) $(WEBSOCKET_FLAGS) -O0 -g $(EXAMPLE_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o demo_debug
+	$(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(SYSTEM_INCLUDES) $(HTTPLIB_INCLUDES) $(WEBSOCKET_FLAGS) -O0 -g $(EXAMPLE_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) -o demo_debug
 	@echo ""
 	@echo "✓ Debug build ready"
 	@echo ""
@@ -251,13 +247,13 @@ pilgrimage_demo: examples/v7_8_pilgrimage_demo.cpp \
 	@echo ""
 
 wnfs_demo: examples/wnfs_demo.cpp aille.hpp $(EXT_SRCS_WITH_AUDIT)
-	$(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) examples/wnfs_demo.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o wnfs_demo
+	$(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) examples/wnfs_demo.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) -o wnfs_demo
 	@echo ""
 	@echo "✓ WNFS Demo compiled successfully!"
 	@echo ""
 
 unified_runtime_demo: examples/unified_runtime_demo.cpp aille.hpp $(EXT_SRCS_WITH_AUDIT)
-	$(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) examples/unified_runtime_demo.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o unified_runtime_demo
+	$(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) examples/unified_runtime_demo.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) -o unified_runtime_demo
 	@echo ""
 	@echo "✓ Unified Runtime Demo compiled successfully!"
 	@echo ""
@@ -266,7 +262,7 @@ test_suite: $(UNIT_TESTS_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
 	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
-	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) $(UNIT_TESTS_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o test_suite; then \
+	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) $(UNIT_TESTS_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) -o test_suite; then \
 		printf "$(COLOR_GREEN)✓ Build completed successfully — deterministic and governed.$(COLOR_RESET)\n\n"; \
 	else \
 		printf "$(COLOR_RED)✗ Build aborted — see above diagnostics.$(COLOR_RESET)\n\n"; \
@@ -277,7 +273,7 @@ benchmark: $(BENCHMARK_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
 	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
-	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) $(BENCHMARK_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o benchmark; then \
+	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) $(BENCHMARK_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) -o benchmark; then \
 		printf "$(COLOR_GREEN)✓ Build completed successfully — deterministic and governed.$(COLOR_RESET)\n\n"; \
 	else \
 		printf "$(COLOR_RED)✗ Build aborted — see above diagnostics.$(COLOR_RESET)\n\n"; \
@@ -288,7 +284,7 @@ dashboard_server: examples/dashboard_server.cpp ailee_plugins/plugins/dashboard/
 	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
-	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) examples/dashboard_server.cpp ailee_plugins/plugins/dashboard/LiveAdvisoryObserver.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o dashboard_server; then \
+	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) examples/dashboard_server.cpp ailee_plugins/plugins/dashboard/LiveAdvisoryObserver.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) -o dashboard_server; then \
 		printf "$(COLOR_GREEN)✓ Build completed successfully — deterministic and governed.$(COLOR_RESET)\n\n"; \
 	else \
 		printf "$(COLOR_RED)✗ Build aborted — see above diagnostics.$(COLOR_RESET)\n\n"; \
@@ -299,7 +295,7 @@ websocket_server: examples/websocket_server.cpp extensions/aille_websocket.cpp e
 	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
-	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) examples/websocket_server.cpp extensions/aille_websocket.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o websocket_server; then \
+	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) examples/websocket_server.cpp extensions/aille_websocket.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) -o websocket_server; then \
 		printf "$(COLOR_GREEN)✓ Build completed successfully — deterministic and governed.$(COLOR_RESET)\n\n"; \
 	else \
 		printf "$(COLOR_RED)✗ Build aborted — see above diagnostics.$(COLOR_RESET)\n\n"; \
@@ -311,7 +307,7 @@ fs_gateway: ailee_runtime/fs_gateway/main.cpp ailee_runtime/fs_gateway/fs_gatewa
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling FS-Gateway server...$(COLOR_RESET)\n"
 	@mkdir -p bin
-	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) ailee_runtime/fs_gateway/main.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o bin/ailee_fs_gateway; then \
+	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) ailee_runtime/fs_gateway/main.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) -o bin/ailee_fs_gateway; then \
 		printf "$(COLOR_GREEN)✓ FS-Gateway binary built successfully → bin/ailee_fs_gateway.$(COLOR_RESET)\n\n"; \
 	else \
 		printf "$(COLOR_RED)✗ Build aborted — see above diagnostics.$(COLOR_RESET)\n\n"; \
@@ -387,5 +383,6 @@ help:
 	@echo "make pilgrimage_demo"
 	@echo "make benchmark"
 	@echo "make test_suite"
+	@echo "make venv"
 	@echo "make release"
 	@echo "make clean"

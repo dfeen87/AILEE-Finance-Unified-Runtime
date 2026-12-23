@@ -99,7 +99,7 @@ AlpacaConfig AlpacaExecution::loadConfigFromEnv(bool fail_closed) {
 AlpacaExecution::AlpacaExecution(const AlpacaConfig& config)
     : config_(config) {
     if(!std::isfinite(config_.max_position_usd) || config_.max_position_usd<=0.0f ||
-       !std::isfinite(config_.max_daily_drawdown) || config_.max_daily_drawdown<=0.0f || config_.max_daily_drawdown>1.0f) {
+       !std::isfinite(config_.max_daily_drawdown) || config_.max_daily_drawdown<0.0f || config_.max_daily_drawdown>1.0f) {
         std::cerr << "[AlpacaExecution] Disabled: invalid monetary/drawdown limits.\n";
         return;
     }
@@ -171,6 +171,11 @@ std::string AlpacaExecution::submitOrder(const OrderRequest& request) {
     }
     if (locked_out_) {
         std::cerr << "[AlpacaExecution] submitOrder rejected: Plugin is locked out (" << lockout_reason_ << ").\n";
+        return {};
+    }
+    if (!config_.mock_mode && config_.max_daily_drawdown > 0.0f) {
+        std::cerr << "[AlpacaExecution] submitOrder rejected: reliable daily drawdown enforcement is unavailable; "
+                     "set max_daily_drawdown to 0 only when accepting that limitation.\n";
         return {};
     }
     if(!token(request.symbol,32) || std::any_of(request.symbol.begin(),request.symbol.end(),[](unsigned char c){return c>='a'&&c<='z';}) || !std::isfinite(request.quantity) || request.quantity<=0.0f ||

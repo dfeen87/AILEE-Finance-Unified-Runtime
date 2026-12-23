@@ -50,8 +50,16 @@ no explicit registration code is required in `main()`.
 
 ## Thread Safety
 
-All public methods of `PluginRegistry` are guarded by a single `std::mutex`.
-Registration and construction are safe to call concurrently from multiple threads.
+Registry maps and registration/lookups are protected by a `std::mutex`. Lookup
+copies an owned factory entry while holding that mutex, then releases it before
+invoking user code. Each registered factory has its own recursive invocation
+mutex, so calls to that factory are serialized and same-factory re-entry on the
+same thread is supported. Factory exceptions propagate to the caller.
+
+Different factories may be invoked concurrently. Avoid cyclic nested creation
+across different factory entries: each entry is serialized independently, so
+cross-thread lock-order cycles are not supported. Concurrent registration of
+distinct names is supported; duplicate names and empty factories are rejected.
 
 The singleton itself is initialised via a function-local `static`, which is
 guaranteed by the C++11 standard to be initialised exactly once even under

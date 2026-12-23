@@ -17,11 +17,8 @@ Download the required dependency:
 ./setup_rest_api.sh
 ```
 
-Or manually:
-```bash
-mkdir -p external
-curl -L -o external/httplib.h "https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.14.3/httplib.h"
-```
+The script fetches the pinned cpp-httplib source and verifies its SHA-256 before
+replacing the bundled header. Do not substitute an unverified header version.
 
 ### 2. Build
 
@@ -37,19 +34,18 @@ make rest_api_server
 
 Default configuration:
 - **Port:** 8080
-- **Host:** 0.0.0.0 (accessible from all network interfaces)
+- **Host:** 127.0.0.1 (loopback only)
 
 Examples:
 ```bash
-# Run on default port 8080, accessible globally
+# Run on default port 8080, accessible only from this machine
 ./rest_api_server
 
 # Run on custom port
 ./rest_api_server 9000
 
-# Run on specific interface
-./rest_api_server 8080 127.0.0.1  # Local only
-./rest_api_server 8080 0.0.0.0    # Global access
+# Select a local interface explicitly
+./rest_api_server 8080 127.0.0.1
 ```
 
 ## API Endpoints
@@ -138,6 +134,10 @@ curl http://localhost:8080/api/info
 - `confidence` (float, required): Confidence score (0.0-1.0)
 - `model_id` (int, optional): Model identifier (default: 0)
 
+The REST request does not accept governance authorization from the caller.
+This endpoint returns an advisory decision with `execution_authorized: false`;
+it does not authorize or submit orders.
+
 **Response:**
 ```json
 {
@@ -146,6 +146,7 @@ curl http://localhost:8080/api/info
   "confidence": 0.785,
   "models_agreed": 2,
   "fallback_used": false,
+  "execution_authorized": false,
   "timestamp_ns": 1234567890123456789,
   "reasoning": "Consensus: 2 models",
   "contributing_models": [0, 1]
@@ -163,6 +164,7 @@ curl http://localhost:8080/api/info
 - `confidence`: Overall confidence score
 - `models_agreed`: Number of models that agreed
 - `fallback_used`: Whether fallback was triggered
+- `execution_authorized`: Explicit authorization bit; false for this advisory-only endpoint
 - `timestamp_ns`: Nanosecond timestamp
 - `reasoning`: Human-readable explanation
 - `contributing_models`: IDs of models that contributed
@@ -214,12 +216,14 @@ signals = [
 response = requests.post(url, json=signals)
 decision = response.json()
 
-# Process decision
-if decision["status"] == "valid":
-    print(f"Execute trade: {decision['final_value']}")
+# Process advisory/decision
+if (decision["status"] == "valid"
+        and decision["execution_authorized"] is True
+        and decision["fallback_used"] is False):
+    print("Eligible for separate provider authorization and risk checks")
     print(f"Confidence: {decision['confidence']}")
 else:
-    print(f"Decision rejected: {decision['reasoning']}")
+    print(f"Advisory only or rejected: {decision['reasoning']}")
 ```
 
 ### JavaScript (Node.js)
@@ -241,11 +245,12 @@ const signals = [
 axios.post(url, signals)
     .then(response => {
         const decision = response.data;
-        if (decision.status === 'valid') {
-            console.log(`Execute trade: ${decision.final_value}`);
+        if (decision.status === 'valid' && decision.execution_authorized === true &&
+            decision.fallback_used === false) {
+            console.log('Eligible for separate provider authorization and risk checks');
             console.log(`Confidence: ${decision.confidence}`);
         } else {
-            console.log(`Decision rejected: ${decision.reasoning}`);
+            console.log(`Advisory only or rejected: ${decision.reasoning}`);
         }
     })
     .catch(error => {
@@ -274,42 +279,43 @@ curl -X POST http://localhost:8080/api/decision \
   | python -m json.tool
 ```
 
+## Request Validation
+
+`POST /api/decision` accepts one complete JSON array containing at most 64
+signal objects. Each object requires numeric `value` and `confidence` members;
+`model_id` is an optional signed integer and defaults to `0`. Unknown and
+duplicate keys are rejected. Numeric tokens must follow JSON number syntax;
+`value` must be finite and within `[-1e6, 1e6]`, and `confidence` must be finite
+and within `[0, 1]`. Trailing data, truncated documents, and malformed evidence
+return HTTP 400. Request bodies larger than 64 KiB return HTTP 413.
+
+The endpoint evaluates advisory inputs without a governance authorization
+context. Its `execution_authorized` response is false; neither a successful
+HTTP status nor `DECISION_VALID` grants permission to execute.
+
 ## Network Access Configuration
 
-### Global Network Access (Default)
-
-The server binds to `0.0.0.0` by default, making it accessible from:
-- Localhost: `http://localhost:8080`
-- LAN: `http://192.168.x.x:8080`
-- WAN: `http://your-public-ip:8080` (requires firewall/port forwarding)
-
-### Local-Only Access
-
-For security, you can restrict access to localhost:
+The server binds to `127.0.0.1:8080` by default and is intended for local
+development. To bind a different local address, pass it explicitly:
 
 ```bash
 ./rest_api_server 8080 127.0.0.1
 ```
 
-Now only accessible via `http://localhost:8080`
+Binding to `0.0.0.0` or another non-loopback address is an operator-controlled
+network exposure. The server provides no authentication, authorization,
+transport encryption, or rate limiting. Do not expose it directly to untrusted
+networks or the public internet. Any remote deployment requires independently
+configured authentication, TLS termination, network isolation and firewall
+rules; this repository does not certify or secure such a deployment.
 
-### Firewall Configuration
-
-**Ubuntu/Debian:**
-```bash
-# Allow port 8080
-sudo ufw allow 8080/tcp
-
-# Allow from specific IP
-sudo ufw allow from 192.168.1.100 to any port 8080
-```
-
-**CentOS/RHEL:**
-```bash
-# Allow port 8080
-sudo firewall-cmd --permanent --add-port=8080/tcp
-sudo firewall-cmd --reload
-```
+The maintained `examples/unified_server.cpp` also defaults to `127.0.0.1`; its
+third command-line argument can explicitly select another bind address. Its
+`POST /decision` endpoint accepts the same strict JSON signal array or the
+legacy query form with exactly one `value` and `confidence` and an optional
+`model_id`. It rejects missing, duplicate, malformed and mixed body/query
+inputs. The standalone `WebSocketServer`, dashboard observer and FS gateway
+bind to loopback; none provides authentication or transport encryption.
 
 ## Security Considerations
 
@@ -320,14 +326,12 @@ sudo firewall-cmd --reload
    - Implement API keys or OAuth
    - Use HTTPS/TLS encryption
 
-2. **Input Validation**: All inputs are validated, but consider additional sanitization for your use case
+2. **Request Limits**: Decision requests are schema-validated and bounded, but
+   the API has no built-in authentication or rate limiting.
 
-3. **Rate Limiting**: Consider implementing rate limiting in production
-
-4. **Network Security**: 
-   - Use firewall rules to restrict access
-   - Consider VPN for remote access
-   - Use HTTPS in production
+3. **External Deployments**: Network isolation, authentication, authorization,
+   TLS, rate limits and operational monitoring remain the deployer's
+   responsibility. Passing local tests is not deployment approval.
 
 ## Configuration
 
@@ -347,9 +351,9 @@ make rest_api_server
 
 ## Performance
 
-- **Latency**: <100 microseconds for decision-making
-- **Throughput**: Depends on hardware, typically >10,000 requests/second
-- **Concurrency**: cpp-httplib handles concurrent requests
+No current REST latency or throughput guarantee is established by this
+repository. Performance depends on hardware, request mix, configuration and
+deployment topology; measure the intended workload before relying on it.
 
 ## Troubleshooting
 
@@ -366,9 +370,9 @@ Error: Address already in use
 
 ### Cannot Connect from Remote Machine
 
-1. Check firewall settings
-2. Verify server is bound to `0.0.0.0`, not `127.0.0.1`
-3. Check network routing
+The default server is intentionally loopback-only. A remote binding is an
+explicit deployment decision and must be paired with independently configured
+network isolation and access controls; the server does not provide these.
 
 ### Compilation Errors
 
