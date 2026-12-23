@@ -72,7 +72,7 @@ SPIRE_DEMO_SRC   = examples/v7_4_spire_demo.cpp
 
 .PHONY: all deps build demo debug clean run test benchmark rest_api_server dashboard_server websocket_server \
         spire_demo lantern_demo crown_walk_demo weathering_demo pilgrimage_demo wnfs_demo install uninstall help \
-        check_deps release provenance test_v24 test_v25
+        check_deps release provenance test_v24 test_v25 test_v26 studio-demo
 
 all: demo provenance
 
@@ -139,6 +139,15 @@ test_v25:
 	@cmake --build build/trust-boundaries --parallel 2
 	@ctest --test-dir build/trust-boundaries --output-on-failure
 
+test_v26:
+	@printf "$(COLOR_YELLOW)=== Executing AILEE v26.1.0 Decision Assurance Studio Validation Suite ===$(COLOR_RESET)\n"
+	@PYTHONPATH=. pytest tests/
+	@$(MAKE) --no-print-directory test_suite
+	@./test_suite
+	@cmake -S . -B build/trust-boundaries -DCMAKE_BUILD_TYPE=Release -DAILLE_BUILD_TESTS=ON
+	@cmake --build build/trust-boundaries --parallel 2
+	@ctest --test-dir build/trust-boundaries --output-on-failure
+
 test_v24:
 	@printf "$(COLOR_YELLOW)=== Executing AILEE v24.0.0 BEDROCK Validation Suite ===$(COLOR_RESET)\n"
 	@PYTHONPATH=. pytest tests/
@@ -146,7 +155,7 @@ test_v24:
 	@./test_suite
 
 demo: $(EXAMPLE_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
-	@printf "$(COLOR_YELLOW)=== AILEE CORE v25.0.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
+	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
 	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(SYSTEM_INCLUDES) $(HTTPLIB_INCLUDES) $(WEBSOCKET_FLAGS) $(EXAMPLE_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o demo; then \
@@ -164,7 +173,7 @@ debug: $(EXAMPLE_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
 	@echo ""
 
 rest_api_server: $(REST_API_SRC) $(REST_API_IMPL) aille_framework.cpp aille_audit.cpp aille.hpp $(EXT_SRCS)
-	@printf "$(COLOR_YELLOW)=== AILEE CORE v25.0.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
+	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
 	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(HTTPLIB_INCLUDES) $(THREAD_FLAGS) $(REST_API_SRC) $(REST_API_IMPL) aille_framework.cpp aille_audit.cpp $(EXT_SRCS) -o rest_api_server; then \
@@ -254,7 +263,7 @@ unified_runtime_demo: examples/unified_runtime_demo.cpp aille.hpp $(EXT_SRCS_WIT
 	@echo ""
 
 test_suite: $(UNIT_TESTS_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
-	@printf "$(COLOR_YELLOW)=== AILEE CORE v25.0.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
+	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
 	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) $(UNIT_TESTS_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o test_suite; then \
@@ -265,7 +274,7 @@ test_suite: $(UNIT_TESTS_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
 	fi
 
 benchmark: $(BENCHMARK_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
-	@printf "$(COLOR_YELLOW)=== AILEE CORE v25.0.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
+	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
 	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) $(BENCHMARK_SRC) $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o benchmark; then \
@@ -276,7 +285,7 @@ benchmark: $(BENCHMARK_SRC) aille.hpp $(EXT_SRCS_WITH_AUDIT)
 	fi
 
 dashboard_server: examples/dashboard_server.cpp ailee_plugins/plugins/dashboard/LiveAdvisoryObserver.cpp aille.hpp $(EXT_SRCS_WITH_AUDIT)
-	@printf "$(COLOR_YELLOW)=== AILEE CORE v25.0.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
+	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
 	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) examples/dashboard_server.cpp ailee_plugins/plugins/dashboard/LiveAdvisoryObserver.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o dashboard_server; then \
@@ -287,7 +296,7 @@ dashboard_server: examples/dashboard_server.cpp ailee_plugins/plugins/dashboard/
 	fi
 
 websocket_server: examples/websocket_server.cpp extensions/aille_websocket.cpp extensions/aille_websocket.hpp aille.hpp $(EXT_SRCS_WITH_AUDIT)
-	@printf "$(COLOR_YELLOW)=== AILEE CORE v25.0.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
+	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Deterministic Build Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling runtime modules...$(COLOR_RESET)\n"
 	@if $(CXX) $(CXXFLAGS) $(COMMON_INCLUDES) $(WEBSOCKET_FLAGS) examples/websocket_server.cpp extensions/aille_websocket.cpp $(EXT_SRCS_WITH_AUDIT) $(SSL_FLAGS) $(PYTHON_FLAGS) -o websocket_server; then \
@@ -298,7 +307,7 @@ websocket_server: examples/websocket_server.cpp extensions/aille_websocket.cpp e
 	fi
 
 fs_gateway: ailee_runtime/fs_gateway/main.cpp ailee_runtime/fs_gateway/fs_gateway.cpp ailee_runtime/fs_gateway/fs_gateway.hpp aille.hpp $(EXT_SRCS_WITH_AUDIT)
-	@printf "$(COLOR_YELLOW)=== AILEE CORE v25.0.0 — FS-Gateway Networking Module ===$(COLOR_RESET)\n"
+	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — FS-Gateway Networking Module ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Compiling FS-Gateway server...$(COLOR_RESET)\n"
 	@mkdir -p bin
@@ -310,7 +319,7 @@ fs_gateway: ailee_runtime/fs_gateway/main.cpp ailee_runtime/fs_gateway/fs_gatewa
 	fi
 
 release: demo rest_api_server websocket_server dashboard_server benchmark test_suite fs_gateway
-	@printf "$(COLOR_YELLOW)=== AILEE CORE v25.0.0 — Release Package Console ===$(COLOR_RESET)\n"
+	@printf "$(COLOR_YELLOW)=== AILEE CORE v26.1.0 — Release Package Console ===$(COLOR_RESET)\n"
 	@$(MAKE) --no-print-directory check_deps
 	@printf "$(COLOR_YELLOW)Running test suite...$(COLOR_RESET)\n"
 	@if ./test_suite; then \
@@ -336,9 +345,9 @@ release: demo rest_api_server websocket_server dashboard_server benchmark test_s
 			printf "$(COLOR_GREEN)✓ Copying $$item → release/$(COLOR_RESET)\n"; \
 		fi; \
 	done
-	@echo "25.0.0" > release/VERSION
-	@printf "$(COLOR_GREEN)✓ Stamped Version: 25.0.0$(COLOR_RESET)\n"
-	@printf "$(COLOR_GREEN)AILEE CORE v25.0.0 Release Package Ready.$(COLOR_RESET)\n"
+	@echo "26.1.0" > release/VERSION
+	@printf "$(COLOR_GREEN)✓ Stamped Version: 26.1.0$(COLOR_RESET)\n"
+	@printf "$(COLOR_GREEN)AILEE CORE v26.1.0 Release Package Ready.$(COLOR_RESET)\n"
 	@printf "$(COLOR_GREEN)=========================================================$(COLOR_RESET)\n"
 
 clean:
@@ -350,18 +359,23 @@ clean:
 	@echo "✓ Cleaned build artifacts"
 
 install: aille.hpp
-	@echo "Installing AILLE v25.0.0 Framework..."
+	@echo "Installing AILLE v26.1.0 Framework..."
 	@echo "Copying headers to system path..."
 	sudo cp aille.hpp /usr/local/include/
-	@echo "✓ Header installed (Version 25.0.0)"
+	@echo "✓ Header installed (Version 26.1.0)"
 
 uninstall:
 	sudo rm -f /usr/local/include/aille.hpp
 	@echo "✓ Header removed"
 
+studio-demo:
+	@printf "$(COLOR_YELLOW)=== AILEE Finance Decision Assurance Studio — Offline Demo ===$(COLOR_RESET)\n"
+	@PYTHONPATH=. python3 -m ailee_finance.assurance --demo
+
 help:
 	@echo "AILLEE Framework - Build Targets"
 	@echo "================================"
+	@echo "make studio-demo"
 	@echo "make demo"
 	@echo "make rest_api_server"
 	@echo "make websocket_server"

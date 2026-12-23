@@ -41,6 +41,7 @@ def test_wheel_contains_runtime_and_works_without_dev_dependencies(tmp_path):
         assert "Requires-Dist: pytest" not in metadata
         archive.extractall(installed)
     # -I -S excludes the checkout, PYTHONPATH, user site, and installed test dependencies.
+    expected_version = (ROOT / "release" / "VERSION").read_text().strip()
     script = """
 import sys
 import json
@@ -49,7 +50,7 @@ import ailee_finance
 from ailee_finance.core_min import AileeFinanceTrustPipeline
 from core.finance_kernel import FinanceKernelConfig
 from core.finance_kernel.kernel_errors import KernelConfigurationError
-if ailee_finance.__version__ != '25.0.0':
+if ailee_finance.__version__ != sys.argv[2]:
     raise RuntimeError('incorrect wheel version')
 FinanceKernelConfig()
 pipeline = AileeFinanceTrustPipeline()
@@ -91,7 +92,7 @@ else:
     consumer_command = [sys.executable, "-I", "-S"]
     if sys.flags.optimize:
         consumer_command.append("-O")
-    subprocess.run(consumer_command + ["-c", script, str(installed)], cwd=tmp_path, check=True)
+    subprocess.run(consumer_command + ["-c", script, str(installed), expected_version], cwd=tmp_path, check=True)
 
 
 def test_docker_context_excludes_nested_secrets_and_keeps_build_inputs(tmp_path):

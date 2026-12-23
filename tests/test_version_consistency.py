@@ -8,7 +8,7 @@ import ailee_finance
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_VERSION = "25.0.0"
+EXPECTED_VERSION = "26.1.0"
 
 
 def test_active_release_metadata_is_consistent():
@@ -23,11 +23,12 @@ def test_active_release_metadata_is_consistent():
     cmake = (ROOT / "CMakeLists.txt").read_text()
     assert f"project(AILLE VERSION {EXPECTED_VERSION}" in cmake
 
+    major, minor, patch = (int(part) for part in EXPECTED_VERSION.split("."))
     header = (ROOT / "aille.hpp").read_text()
     assert f'AILLE_VERSION = "{EXPECTED_VERSION}"' in header
-    assert re.search(r"AILLE_VERSION_MAJOR\s*=\s*25;", header)
-    assert re.search(r"AILLE_VERSION_MINOR\s*=\s*0;", header)
-    assert re.search(r"AILLE_VERSION_PATCH\s*=\s*0;", header)
+    assert re.search(rf"AILLE_VERSION_MAJOR\s*=\s*{major};", header)
+    assert re.search(rf"AILLE_VERSION_MINOR\s*=\s*{minor};", header)
+    assert re.search(rf"AILLE_VERSION_PATCH\s*=\s*{patch};", header)
 
 def test_release_build_and_documentation_version():
     makefile = (ROOT / "Makefile").read_text()

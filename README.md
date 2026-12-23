@@ -2,7 +2,7 @@
 
 Clone: `git clone https://github.com/dfeen87/AILEE-Finance-Unified-Runtime.git && cd AILEE-Finance-Unified-Runtime`
 Docker: `docker-compose up --build`
-Dockerfile: build with `docker build -t ailee-finance-unified-runtime:25.0.0 .`, then run with `docker run --rm ailee-finance-unified-runtime:25.0.0`.
+Dockerfile: build with `docker build -t ailee-finance-unified-runtime:26.1.0 .`, then run with `docker run --rm ailee-finance-unified-runtime:26.1.0`.
 Without Docker: `make deps && make build && make test`
 
 > Mitigating Risk and Sustaining Growth Software
@@ -14,7 +14,7 @@ Without Docker: `make deps && make build && make test`
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
 
 [![Status](https://img.shields.io/badge/status-deployment%20validation%20required-yellow.svg)]()
-[![Version](https://img.shields.io/badge/version-25.0.0-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-26.1.0-blue.svg)]()
 [![CI](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/dfeen87/AILEE-Finance-Unified-Runtime/actions/workflows/ci.yml)
 
 [Documentation](#documentation) • [Quick Start](#deployment-guide) • [Examples](#integration-example) • [Research Paper](https://www.linkedin.com/pulse/how-algorithmic-software-improved-aille-don-feeney-6izve/)
@@ -858,7 +858,7 @@ This target performs the following actions:
 2. Compiles all core runtime binaries: `demo`, `rest_api_server`, `websocket_server`, `dashboard_server`, `benchmark`, and `test_suite`.
 3. Automatically runs the complete unit-test suite to guarantee framework integrity (the build will abort if any test fails).
 4. Populates a fresh `release/` directory containing all compiled binaries.
-2. Stamps the deployment version in `release/VERSION` (containing `25.0.0`).
+2. Stamps the deployment version in `release/VERSION` (containing `26.1.0`).
 
 ### For Quantitative Researchers
 
