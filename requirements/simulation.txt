@@ -2,6 +2,4 @@
 numpy>=2.2.6
 pandas>=2.3.3
 pyyaml>=6.0.4
-matplotlib>=3.10.9
-# Pillow 13 requires Python 3.11 or newer.
-pillow>=13.0.0
+# Scenario reports are rendered as SVG using the Python standard library.

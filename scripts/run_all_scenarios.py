@@ -12,12 +12,12 @@ import os
 import sys
 from typing import Dict, Any
 
-import matplotlib.pyplot as plt
 import pandas as pd
 import yaml
 
 from src.agents import create_agent_population
 from src.market_sim import MarketSimulator
+from scripts.scenario_svg import render_scenario_svg
 
 
 def ensure_directories():
@@ -26,46 +26,9 @@ def ensure_directories():
 
 
 def plot_scenario_results(scenario_key: str, scenario_name: str, df: pd.DataFrame):
-    plt.style.use('dark_background') if 'dark_background' in plt.style.available else None
-
-    fig, axes = plt.subplots(3, 1, figsize=(12, 10), sharex=True)
-
-    # Plot 1: Price vs Fundamental Value
-    axes[0].plot(df["step"], df["price"], label="Market Price", color="#00e676", linewidth=1.8)
-    axes[0].plot(df["step"], df["fundamental_value"], label="Fundamental Value F(t)", color="#ff9100", linestyle="--", linewidth=1.5)
-    axes[0].set_ylabel("Price ($)")
-    axes[0].set_title(f"Scenario: {scenario_name} - Price vs Fundamentals", fontsize=12, fontweight='bold')
-    axes[0].legend(loc="upper left")
-    axes[0].grid(True, alpha=0.2)
-
-    # Plot 2: Sell Volume vs Buy Volume
-    axes[1].plot(df["step"], df["buy_volume"], label="Buy Order Volume", color="#00b0ff", alpha=0.7)
-    axes[1].plot(df["step"], df["sell_volume"], label="Sell Order Volume", color="#ff1744", alpha=0.7)
-    axes[1].set_ylabel("Order Volume")
-    axes[1].set_title("Order Flow Dynamics (Buy vs Sell Volume)", fontsize=11)
-    axes[1].legend(loc="upper left")
-    axes[1].grid(True, alpha=0.2)
-
-    # Plot 3: Selling Pressure Ratio & Volatility
-    ax3_twin = axes[2].twinx()
-    p1 = axes[2].plot(df["step"], df["sell_ratio"], label="Sell Ratio (Sell / Total Vol)", color="#e040fb", linewidth=1.2)
-    p2 = ax3_twin.plot(df["step"], df["volatility"], label="Rolling Volatility", color="#ffd600", linestyle=":", alpha=0.8)
-    axes[2].axhline(0.5, color="#888888", linestyle="--", alpha=0.5)
-    axes[2].set_ylabel("Sell Ratio")
-    ax3_twin.set_ylabel("Volatility")
-    axes[2].set_xlabel("Simulation Step (t)")
-    axes[2].set_title("Selling Pressure Ratio & Market Volatility", fontsize=11)
-
-    # Combined legend for twin axes
-    lines = p1 + p2
-    labels = [l.get_label() for l in lines]
-    axes[2].legend(lines, labels, loc="upper left")
-    axes[2].grid(True, alpha=0.2)
-
-    plt.tight_layout()
-    plot_path = f"plots/scenario_{scenario_key}_overview.png"
-    plt.savefig(plot_path, dpi=200, bbox_inches='tight')
-    plt.close()
+    plot_path = f"plots/scenario_{scenario_key}_overview.svg"
+    with open(plot_path, "w", encoding="utf-8", newline="\n") as output:
+        output.write(render_scenario_svg(scenario_name, df))
     print(f"  [+] Saved plot: {plot_path}")
 
 
@@ -104,6 +67,7 @@ def run_scenario(scenario_key: str, scenario_config: Dict[str, Any], default_set
         "seed": scenario_config.get("seed", 42),
         "T": scenario_config.get("T", 1000),
         "market_model": simulator.market_model_type,
+        "plot_format": "svg",
         "indicators": indicators,
         "config": scenario_config,
     }

@@ -24,6 +24,9 @@ explicitly documented.
 - Removed all `Math.random()` synthesis from `ailee_plugins/plugins/dashboard/app.js` and `webgl_renderer.js`, replacing it with deterministic Mulberry32 seeding and explicit `SIMULATED` / `MEASURED` / `UNAVAILABLE` telemetry provenance tags.
 - Synchronized authoritative source, CMake, Python SDK, FS-Gateway, diagnostic, updater, container, and Studio dashboard metadata to `26.1.0` (no git tag or live execution certification created).
 
+### Security
+- Removed Matplotlib and Pillow from the active simulation dependencies in response to Pillow CVE-2026-137940. Scenario reports now emit dependency-free SVG with the same six series, labels and independent volatility axis. Existing archived PNGs and simulation data remain unchanged; new report metadata selects SVG links. No vulnerability-audit exclusion is used. Added deterministic rendering and export regression tests across the retained dependency compatibility matrix.
+
 ## [26.0.0] - Unreleased
 ### Changed
 - Synchronized active source and distribution metadata for the v26.0.0 Foundational Integrity candidate.

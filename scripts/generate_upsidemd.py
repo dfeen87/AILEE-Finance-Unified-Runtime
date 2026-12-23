@@ -117,13 +117,14 @@ def generate_report():
         ind = meta["indicators"]
         sc_name = meta["scenario_name"]
         desc = meta["description"]
+        plot_extension = "svg" if meta.get("plot_format") == "svg" else "png"
 
         report_lines.extend([
             f"### Scenario: {sc_name}",
             "",
             f"**Configuration & Overview:** {desc}",
             "",
-            f"![{sc_name} Overview](plots/scenario_{sc}_overview.png)",
+            f"![{sc_name} Overview](plots/scenario_{sc}_overview.{plot_extension})",
             "",
             "#### Selling Pressure Indicators & Key Metrics",
             f"- **Max Drawdown:** `{ind['max_drawdown_pct']:.2f}%`",
