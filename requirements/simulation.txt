@@ -1,5 +1,5 @@
 # Scientific dependencies used by synthetic market simulations and their tests.
 numpy>=2.2.6
 pandas>=2.3.3
-pyyaml>=6.0.4
+pyyaml>=6.0.5
 # Scenario reports are rendered as SVG using the Python standard library.
